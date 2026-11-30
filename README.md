@@ -633,7 +633,9 @@ sh scripts/generar_llaves.sh
 # Rotar (invalida todas las sesiones): sh scripts/generar_llaves.sh --force
 
 # ── 2. Configurar variables de entorno ────────────────────────────────────
-cp .env.example .env
+# Crea .env con contraseñas aleatorias (no lo sobrescribe si ya existe).
+# docker compose no arranca sin él: ninguna contraseña está en el repositorio.
+sh scripts/generar_env.sh          # o: cp .env.example .env y editar
 
 # ── 3. Levantar todos los servicios ───────────────────────────────────────
 docker compose up --build
@@ -660,8 +662,10 @@ curl -k https://localhost/api/health
 
 **URLs de acceso:**
 - Frontend: `https://localhost`
-- RabbitMQ Management: `http://localhost:15672`
-- pgAdmin: `http://localhost:5050` (con `--profile tools`)
+- RabbitMQ Management: `http://localhost:15672` (usuario `RABBITMQ_USER` / `RABBITMQ_PASSWORD` de `.env`)
+- pgAdmin: `http://localhost:5051` (con `--profile tools`; `PGADMIN_EMAIL` / `PGADMIN_PASSWORD` de `.env`)
+- Bases de datos (DataGrip): `localhost:5433` auth, `5434` users, `5435` medical, `5436` appointments; usuario `POSTGRES_USER` y la contraseña `DB_*_PASSWORD` correspondiente de `.env`
+- Estos puertos solo escuchan en `127.0.0.1` (no son accesibles desde otros equipos de la red)
 
 ---
 

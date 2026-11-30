@@ -14,7 +14,6 @@ venv/
 .venv/
 env/
 *.egg-info/
-.env.example
 dist/
 build/
 *.log

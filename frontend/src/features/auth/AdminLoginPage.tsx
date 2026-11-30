@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { borrarAvisoSesion, leerAvisoSesion } from '../../api/session'
 import { useNavigate } from 'react-router-dom'
 import { useAdminAuth } from './hooks/useAdminAuth'
 import { FormInput } from '../../components/ui/FormInput'
@@ -14,8 +15,10 @@ export function AdminLoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errores, setErrores] = useState<{ email?: string; password?: string }>({})
-  const [errorGeneral, setErrorGeneral] = useState('')
+  // Si se llegó aquí porque la sesión expiró, se muestra el aviso
+  const [errorGeneral, setErrorGeneral] = useState(() => leerAvisoSesion('admin'))
   const [cargando, setCargando] = useState(false)
+  useEffect(() => { borrarAvisoSesion() }, [])
 
   function validar(): boolean {
     const nuevosErrores: { email?: string; password?: string } = {}

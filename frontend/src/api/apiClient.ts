@@ -9,6 +9,8 @@
  *   graphql  — GraphQL/HTTP (endpoint /graphql vía Strawberry)
  */
 
+import { expirarSesion, tokenDe, type TipoSesion } from "./session";
+
 const BASE_URL = import.meta.env.VITE_API_URL ?? "https://localhost";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
@@ -102,8 +104,31 @@ function buildApiError(status: number, serverDetail?: string): ApiError {
   return new ApiError(status, entry.name, userMessage);
 }
 
-function getStoredToken(): string | null {
-  return localStorage.getItem("token") ?? localStorage.getItem("adminToken");
+// Rutas donde un 401 significa "credenciales incorrectas", no "sesión vencida"
+const RUTAS_SIN_SESION = ["/api/auth/login", "/api/auth/register", "/api/admin/auth/login"];
+
+/**
+ * Token guardado que corresponde a la ruta. Las rutas /api/admin/* usan solo el
+ * token de admin (antes, con ambas sesiones abiertas, se enviaba el de afiliado
+ * y el panel de admin recibía 403). El resto usa el de afiliado y, si no hay,
+ * el de admin (catálogos públicos que también consulta el panel).
+ */
+function getStoredToken(path: string): { token: string | null; tipo: TipoSesion | null } {
+  if (path.startsWith("/api/admin/")) {
+    const admin = tokenDe("admin");
+    return { token: admin, tipo: admin ? "admin" : null };
+  }
+  const afiliado = tokenDe("afiliado");
+  if (afiliado) return { token: afiliado, tipo: "afiliado" };
+  const admin = tokenDe("admin");
+  return { token: admin, tipo: admin ? "admin" : null };
+}
+
+/** Un 401 con un token guardado = sesión vencida o revocada: se cierra y la app va al login. */
+function manejarNoAutorizado(path: string, status: number, tipo: TipoSesion | null): void {
+  if (status === 401 && tipo && !RUTAS_SIN_SESION.includes(path)) {
+    expirarSesion(tipo);
+  }
 }
 
 // ── Conector HTTP/REST ────────────────────────────────────────────────────────
@@ -111,7 +136,9 @@ function getStoredToken(): string | null {
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, token } = options;
 
-  const authToken = token !== undefined ? token : getStoredToken();
+  // Token explícito (p. ej. logout) → no se asocia a ninguna sesión guardada
+  const guardado = token !== undefined ? { token, tipo: null } : getStoredToken(path);
+  const authToken = guardado.token;
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -140,6 +167,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
+    manejarNoAutorizado(path, res.status, guardado.tipo);
     throw buildApiError(res.status, data?.detail ?? data?.message ?? data?.error);
   }
 
@@ -179,14 +207,14 @@ export async function graphqlRequest<T>(
   query: string,
   variables?: Record<string, unknown>
 ): Promise<T> {
-  const token = getStoredToken();
+  const guardado = getStoredToken("/graphql");
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
 
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
+  if (guardado.token) {
+    headers["Authorization"] = `Bearer ${guardado.token}`;
   }
 
   let res: Response;
@@ -206,6 +234,7 @@ export async function graphqlRequest<T>(
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
+    manejarNoAutorizado("/graphql", res.status, guardado.tipo);
     throw buildApiError(res.status, data?.detail ?? data?.message);
   }
 

@@ -8,7 +8,12 @@
 #   medical-service     :8004 → db-medical
 #   notification-service:8005 → rabbitmq (placeholder)
 #
+# Configuración: copie .env.example a .env (o ejecute sh scripts/generar_env.sh).
+# Ninguna contraseña está escrita en este archivo.
+#
 # Security patterns:
+#   net-devtools — SOLO desarrollo: acceso desde el equipo (127.0.0.1) a las
+#                  bases, la consola de RabbitMQ y pgAdmin
 #   net-public   — frontend (internet-facing)
 #   net-edge     — nginx ↔ frontend (TLS termination)
 #   net-private  — nginx ↔ kong (internal)
@@ -21,6 +26,13 @@ networks:
   net-public:
     driver: bridge
     name: omnicitas_net_public
+
+  # Red no interna (las internas no permiten publicar puertos) usada solo por
+  # las bases, RabbitMQ y pgAdmin para exponer puertos en 127.0.0.1. El
+  # frontend y el proxy NO están en ella, así que no alcanzan las bases.
+  net-devtools:
+    driver: bridge
+    name: omnicitas_net_devtools
 
   net-edge:
     driver: bridge
@@ -55,11 +67,11 @@ services:
 
   # ── Databases ─────────────────────────────────────────────────────────────
   #
-  # NOTA DE DESARROLLO: Los puertos 5433-5436 y la red net-public en las bases
-  # de datos son SOLO para acceso externo desde DataGrip / pgAdmin.
+  # NOTA DE DESARROLLO: los puertos 5433-5436 (solo en 127.0.0.1) y la red
+  # net-devtools son para acceso desde DataGrip / pgAdmin en el propio equipo.
   # Antes de ir a producción, elimina:
   #   - Las líneas "ports:" de cada base de datos
-  #   - Las líneas "- net-public" del bloque "networks:" de cada base de datos
+  #   - Las líneas "- net-devtools" del bloque "networks:" de cada base de datos
   # ──────────────────────────────────────────────────────────────────────────
 
   db-auth:
@@ -68,17 +80,17 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: omnicitas_auth
-      POSTGRES_USER: omnicitas
-      POSTGRES_PASSWORD: omnicitas123
+      POSTGRES_USER: ${POSTGRES_USER:-omnicitas}
+      POSTGRES_PASSWORD: ${DB_AUTH_PASSWORD:?Falta DB_AUTH_PASSWORD en .env (ver .env.example)}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_auth_data:/var/lib/postgresql/data
     networks:
-      - net-public
+      - net-devtools
       - net-data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U omnicitas -d omnicitas_auth"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d omnicitas_auth"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -89,17 +101,17 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: omnicitas_users
-      POSTGRES_USER: omnicitas
-      POSTGRES_PASSWORD: omnicitas123
+      POSTGRES_USER: ${POSTGRES_USER:-omnicitas}
+      POSTGRES_PASSWORD: ${DB_USERS_PASSWORD:?Falta DB_USERS_PASSWORD en .env (ver .env.example)}
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - postgres_users_data:/var/lib/postgresql/data
     networks:
-      - net-public
+      - net-devtools
       - net-data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U omnicitas -d omnicitas_users"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d omnicitas_users"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -110,17 +122,17 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: omnicitas_appointments
-      POSTGRES_USER: omnicitas
-      POSTGRES_PASSWORD: omnicitas123
+      POSTGRES_USER: ${POSTGRES_USER:-omnicitas}
+      POSTGRES_PASSWORD: ${DB_APPOINTMENTS_PASSWORD:?Falta DB_APPOINTMENTS_PASSWORD en .env (ver .env.example)}
     ports:
-      - "5436:5432"
+      - "127.0.0.1:5436:5432"
     volumes:
       - postgres_appointments_data:/var/lib/postgresql/data
     networks:
-      - net-public
+      - net-devtools
       - net-data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U omnicitas -d omnicitas_appointments"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d omnicitas_appointments"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -131,17 +143,17 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: omnicitas_medical
-      POSTGRES_USER: omnicitas
-      POSTGRES_PASSWORD: omnicitas123
+      POSTGRES_USER: ${POSTGRES_USER:-omnicitas}
+      POSTGRES_PASSWORD: ${DB_MEDICAL_PASSWORD:?Falta DB_MEDICAL_PASSWORD en .env (ver .env.example)}
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - postgres_medical_data:/var/lib/postgresql/data
     networks:
-      - net-public
+      - net-devtools
       - net-data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U omnicitas -d omnicitas_medical"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d omnicitas_medical"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -153,13 +165,16 @@ services:
     container_name: omnicitas_rabbitmq
     restart: unless-stopped
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      # No usar "guest": RabbitMQ solo lo acepta desde localhost, así que los
+      # servicios no podían conectarse y los eventos se perdían en silencio.
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-omnicitas}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Falta RABBITMQ_PASSWORD en .env (ver .env.example)}
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     ports:
-      - "15672:15672"  # management UI — http://localhost:15672
+      - "127.0.0.1:15672:15672"  # management UI — http://localhost:15672
     networks:
+      - net-devtools
       - net-data
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "ping"]
@@ -176,7 +191,7 @@ services:
     container_name: omnicitas_auth
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://omnicitas:omnicitas123@db-auth:5432/omnicitas_auth
+      DATABASE_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_AUTH_PASSWORD}@db-auth:5432/omnicitas_auth
       PRIVATE_KEY_PATH: /app/keys/private.pem
       PUBLIC_KEY_PATH: /app/keys/public.pem
       USER_SERVICE_URL: http://user-service:8002
@@ -196,7 +211,7 @@ services:
     container_name: omnicitas_users
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://omnicitas:omnicitas123@db-users:5432/omnicitas_users
+      DATABASE_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_USERS_PASSWORD}@db-users:5432/omnicitas_users
       PUBLIC_KEY_PATH: /app/keys/public.pem
     volumes:
       - ./services/user-service/keys:/app/keys:ro
@@ -216,11 +231,11 @@ services:
       replicas: 3
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://omnicitas:omnicitas123@db-appointments:5432/omnicitas_appointments
+      DATABASE_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_APPOINTMENTS_PASSWORD}@db-appointments:5432/omnicitas_appointments
       PUBLIC_KEY_PATH: /app/keys/public.pem
       MEDICAL_SERVICE_URL: http://medical-service:8004
       USER_SERVICE_URL: http://user-service:8002
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq-core:5672/
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-omnicitas}:${RABBITMQ_PASSWORD}@rabbitmq-core:5672/
     volumes:
       - ./services/appointment-service/keys:/app/keys:ro
     depends_on:
@@ -239,7 +254,7 @@ services:
     container_name: omnicitas_medical
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://omnicitas:omnicitas123@db-medical:5432/omnicitas_medical
+      DATABASE_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_MEDICAL_PASSWORD}@db-medical:5432/omnicitas_medical
       PUBLIC_KEY_PATH: /app/keys/public.pem
     volumes:
       - ./services/medical-service/keys:/app/keys:ro
@@ -275,7 +290,8 @@ services:
       KONG_DATABASE: "off"
       KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml
       KONG_PROXY_LISTEN: "0.0.0.0:8000"
-      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+      # Admin API solo dentro del contenedor (permite cambiar rutas y plugins)
+      KONG_ADMIN_LISTEN: "127.0.0.1:8001"
       KONG_LOG_LEVEL: warn
       # Shared memory dict para rate limiting por usuario (pre-function Lua)
       # 10m ≈ 80.000 contadores simultáneos de usuarios activos
@@ -342,10 +358,10 @@ services:
     container_name: omnicitas_seed
     restart: "no"
     environment:
-      DB_AUTH_URL: postgresql://omnicitas:omnicitas123@db-auth:5432/omnicitas_auth
-      DB_USERS_URL: postgresql://omnicitas:omnicitas123@db-users:5432/omnicitas_users
-      DB_APPOINTMENTS_URL: postgresql://omnicitas:omnicitas123@db-appointments:5432/omnicitas_appointments
-      DB_MEDICAL_URL: postgresql://omnicitas:omnicitas123@db-medical:5432/omnicitas_medical
+      DB_AUTH_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_AUTH_PASSWORD}@db-auth:5432/omnicitas_auth
+      DB_USERS_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_USERS_PASSWORD}@db-users:5432/omnicitas_users
+      DB_APPOINTMENTS_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_APPOINTMENTS_PASSWORD}@db-appointments:5432/omnicitas_appointments
+      DB_MEDICAL_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_MEDICAL_PASSWORD}@db-medical:5432/omnicitas_medical
     depends_on:
       db-auth:
         condition: service_healthy
@@ -367,12 +383,12 @@ services:
     container_name: omnicitas_pgadmin
     restart: unless-stopped
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@omnicitas.com
-      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@omnicitas.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?Falta PGADMIN_PASSWORD en .env (ver .env.example)}
     ports:
-      - "5051:80"
+      - "127.0.0.1:5051:80"
     networks:
-      - net-public
+      - net-devtools
       - net-data
     profiles:
       - tools

@@ -20,10 +20,18 @@ from werkzeug.security import generate_password_hash
 
 
 # ── Connection URLs ────────────────────────────────────────────────────────────
-DB_AUTH  = os.environ.get("DB_AUTH_URL",         "postgresql://omnicitas:omnicitas123@db-auth:5432/omnicitas_auth")
-DB_USERS = os.environ.get("DB_USERS_URL",        "postgresql://omnicitas:omnicitas123@db-users:5432/omnicitas_users")
-DB_MED   = os.environ.get("DB_MEDICAL_URL",      "postgresql://omnicitas:omnicitas123@db-medical:5432/omnicitas_medical")
-DB_APPT  = os.environ.get("DB_APPOINTMENTS_URL", "postgresql://omnicitas:omnicitas123@db-appointments:5432/omnicitas_appointments")
+# Sin valores por defecto: docker-compose las arma con las contraseñas de .env
+def _url(nombre: str) -> str:
+    valor = os.environ.get(nombre)
+    if not valor:
+        raise SystemExit(f"Falta la variable de entorno {nombre} (ver .env.example)")
+    return valor
+
+
+DB_AUTH  = _url("DB_AUTH_URL")
+DB_USERS = _url("DB_USERS_URL")
+DB_MED   = _url("DB_MEDICAL_URL")
+DB_APPT  = _url("DB_APPOINTMENTS_URL")
 
 
 def make_engine(url):

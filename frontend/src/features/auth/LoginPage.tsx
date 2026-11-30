@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { borrarAvisoSesion, leerAvisoSesion } from '../../api/session'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './hooks/useAuth'
 import { FormInput } from '../../components/ui/FormInput'
@@ -28,8 +29,10 @@ export function LoginPage() {
   const [numeroDocumento, setNumeroDocumento] = useState('')
   const [password, setPassword] = useState('')
   const [errores, setErrores] = useState<{ tipoDocumento?: string; numeroDocumento?: string; password?: string }>({})
-  const [errorGeneral, setErrorGeneral] = useState('')
+  // Si se llegó aquí porque la sesión expiró, se muestra el aviso
+  const [errorGeneral, setErrorGeneral] = useState(() => leerAvisoSesion('afiliado'))
   const [cargando, setCargando] = useState(false)
+  useEffect(() => { borrarAvisoSesion() }, [])
 
   function validar(): boolean {
     const e: typeof errores = {}

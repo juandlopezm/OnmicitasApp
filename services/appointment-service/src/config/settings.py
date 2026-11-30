@@ -1,18 +1,24 @@
 import os
 
 
+def _requerida(nombre: str) -> str:
+    """Variable sin valor por defecto: las credenciales nunca van en el código."""
+    valor = os.environ.get(nombre)
+    if not valor:
+        raise RuntimeError(f"Falta la variable de entorno {nombre} (ver .env.example)")
+    return valor
+
+
 class Settings:
-    DATABASE_URL: str = os.environ.get(
-        "DATABASE_URL",
-        "postgresql://omnicitas:omnicitas123@db-appointments:5432/omnicitas_appointments",
-    )
+    DATABASE_URL: str = _requerida("DATABASE_URL")
     PUBLIC_KEY_PATH: str = os.environ.get("PUBLIC_KEY_PATH", "/app/keys/public.pem")
     JWT_ALGORITHM: str = "RS256"
     # Zona horaria de negocio: fechas y horas de horarios/citas son hora local.
     TIMEZONE: str = os.environ.get("TIMEZONE", "America/Bogota")
     MEDICAL_SERVICE_URL: str = os.environ.get("MEDICAL_SERVICE_URL", "http://medical-service:8004")
     USER_SERVICE_URL: str = os.environ.get("USER_SERVICE_URL", "http://user-service:8002")
-    RABBITMQ_URL: str = os.environ.get("RABBITMQ_URL", "amqp://guest:guest@rabbitmq:5672/")
+    # Sin credenciales por defecto; vacío = no se publican eventos (se registra un aviso)
+    RABBITMQ_URL: str = os.environ.get("RABBITMQ_URL", "")
 
 
 settings = Settings()

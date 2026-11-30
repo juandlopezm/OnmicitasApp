@@ -19,6 +19,9 @@ def _get_connection():
 
 def publish(routing_key: str, payload: dict) -> None:
     """Best-effort publish — swallows all exceptions."""
+    if not settings.RABBITMQ_URL:
+        logger.warning(f"[EventPublisher] RABBITMQ_URL no configurada; evento {routing_key} descartado")
+        return
     try:
         conn = _get_connection()
         channel = conn.channel()
