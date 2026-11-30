@@ -177,7 +177,12 @@ class SchedulingService:
                 canal=body.get("canal", "web"),
                 notas=body.get("notas"),
             )
-            cita = self.repo.save(cita)
+            # Step 4b — Outbox: the cita.created event is committed WITH the cita
+            self.db.add(cita)
+            self.db.flush()  # assigns cita.id (and raises IntegrityError on a race)
+            event_publisher.cita_created(self.db, cita.to_dict())
+            self.repo.commit()
+            self.db.refresh(cita)
         except IntegrityError as exc:
             # A concurrent request (another replica) won the race: unique index violated
             self.repo.rollback()
@@ -195,9 +200,7 @@ class SchedulingService:
             medical_client.liberar_horario(horario_id)
             raise HTTPException(status_code=500, detail="Error al registrar la cita") from exc
 
-        # Step 6 — Publish event (best-effort)
-        event_publisher.cita_created(cita.to_dict())
-
+        # Step 6 — the background publisher sends the outbox event to RabbitMQ
         return cita.to_dict()
 
     # ── Cancelar ──────────────────────────────────────────────────────────────
@@ -247,6 +250,9 @@ class SchedulingService:
             cita.sede_nombre = (sede or {}).get("nombre") or ""
         cita.sede_id = nuevo_horario["sede_id"]
         try:
+            self.db.flush()  # applies the update (and onupdate timestamps) before the snapshot
+            # Outbox: the cita.rescheduled event is committed WITH the change
+            event_publisher.cita_rescheduled(self.db, cita.to_dict())
             self.repo.commit()
         except Exception as exc:
             # Saga compensation: the cita still points to the old slot; free the new one
@@ -257,7 +263,6 @@ class SchedulingService:
             raise HTTPException(status_code=500, detail="Error al reagendar la cita") from exc
 
         medical_client.liberar_horario(old_horario_id)
-        event_publisher.cita_rescheduled(cita.to_dict())
         return cita.to_dict()
 
     # ── Cambio de estado (admin) ──────────────────────────────────────────────
@@ -330,10 +335,12 @@ class SchedulingService:
 
     def _cancelar(self, cita: Cita) -> dict:
         cita.estado = "cancelada"
+        self.db.flush()
+        # Outbox: the cita.cancelled event is committed WITH the change
+        event_publisher.cita_cancelled(self.db, cita.to_dict())
         self.repo.commit()
 
         # Release horario (best-effort)
         medical_client.liberar_horario(cita.horario_id)
-        event_publisher.cita_cancelled(cita.to_dict())
 
         return cita.to_dict()

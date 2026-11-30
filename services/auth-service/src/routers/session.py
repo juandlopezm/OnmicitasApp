@@ -132,4 +132,6 @@ def validate(
         "sub": payload.get("sub"),
         "role": payload.get("role"),
         "jti": jti,
+        # Kong guarda esta respuesta en caché como máximo hasta que el token venza
+        "exp": payload.get("exp"),
     }

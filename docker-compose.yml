@@ -6,7 +6,7 @@
 #   user-service        :8002 → db-users
 #   appointment-service :8003 → db-appointments + rabbitmq
 #   medical-service     :8004 → db-medical
-#   notification-service:8005 → rabbitmq (placeholder)
+#   notification-service:8005 → rabbitmq (consume cita.* y emite notificaciones)
 #
 # Configuración: copie .env.example a .env (o ejecute sh scripts/generar_env.sh).
 # Ninguna contraseña está escrita en este archivo.
@@ -271,6 +271,9 @@ services:
       dockerfile: Dockerfile
     container_name: omnicitas_notifications
     restart: unless-stopped
+    environment:
+      # Consume cita.* (cola durable "notificaciones.citas"); ver GET /api/health
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-omnicitas}:${RABBITMQ_PASSWORD}@rabbitmq-core:5672/
     depends_on:
       rabbitmq-core:
         condition: service_healthy

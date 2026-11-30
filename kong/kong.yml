@@ -97,33 +97,77 @@ plugins:
             return kong.response.exit(401, '{"detail":"Token requerido"}')
           end
 
-          -- ── Llamar a auth-service /api/internal/auth/validate ──────────
-          local httpc = http.new()
-          httpc:set_timeout(5000)
-          local res, err = httpc:request_uri(
-            "http://auth-service:8001/api/internal/auth/validate",
-            {
-              method  = "GET",
-              headers = {
-                ["Authorization"]   = auth_header,
-                ["X-Required-Role"] = required_role,
-              },
-            }
-          )
-
-          if err or not res then
+          local function responder(status, cuerpo)
             kong.response.set_header("Content-Type", "application/json")
-            return kong.response.exit(503, '{"detail":"Servicio de autenticacion no disponible"}')
+            return kong.response.exit(status, cuerpo)
           end
 
-          -- ── Si auth-service rechaza (401 / 403): reenviar al cliente ───
-          if res.status ~= 200 then
-            kong.response.set_header("Content-Type", "application/json")
-            return kong.response.exit(res.status, res.body)
+          -- ── Caché de validación (ngx.shared.omnicitas_rl, prefijo "t:") ─
+          -- Antes se llamaba a auth-service en CADA petición. Ahora una
+          -- respuesta válida se reutiliza hasta CACHE_TTL segundos (o menos si
+          -- el token vence antes). Solo se guardan respuestas válidas; el rol
+          -- se comprueba aquí en cada petición (Escenario 4).
+          local dict        = ngx.shared.omnicitas_rl
+          local CACHE_TTL   = 30
+          local clave_token = "t:" .. ((ngx.md5 and ngx.md5(auth_header)) or auth_header)
+          local es_logout   = path == "/api/auth/logout" or path == "/api/admin/auth/logout"
+
+          local payload  = nil
+          local en_cache = dict and dict:get(clave_token)
+          if en_cache == "revocado" then
+            -- Escenario 5: el usuario cerró sesión con este token
+            return responder(401, '{"detail":"Token revocado"}')
+          elseif en_cache then
+            payload = cjson.decode(en_cache)
+          end
+
+          if payload then
+            if required_role ~= "" and payload.role ~= required_role then
+              return responder(403, '{"detail":"Rol insuficiente para este recurso"}')
+            end
+          else
+            -- ── Sin caché: llamar a auth-service /api/internal/auth/validate
+            local httpc = http.new()
+            httpc:set_timeout(5000)
+            local res, err = httpc:request_uri(
+              "http://auth-service:8001/api/internal/auth/validate",
+              {
+                method  = "GET",
+                headers = {
+                  ["Authorization"]   = auth_header,
+                  ["X-Required-Role"] = required_role,
+                },
+              }
+            )
+
+            if err or not res then
+              return responder(503, '{"detail":"Servicio de autenticacion no disponible"}')
+            end
+
+            -- Si auth-service rechaza (401 / 403): reenviar al cliente (no se guarda)
+            if res.status ~= 200 then
+              return responder(res.status, res.body)
+            end
+
+            payload = cjson.decode(res.body)
+            if payload and dict and not es_logout then
+              local ttl = CACHE_TTL
+              local exp = tonumber(payload.exp)
+              if exp then ttl = math.min(ttl, exp - ngx.time()) end
+              if ttl > 0 then
+                dict:set(clave_token, cjson.encode({ sub = payload.sub, role = payload.role }), ttl)
+              end
+            end
+          end
+
+          -- ── Cierre de sesión: el token deja de valer en Kong de inmediato ─
+          -- auth-service lo revoca en su base; esta marca impide que la caché
+          -- lo siga aceptando durante los segundos que le quedaban.
+          if es_logout and dict then
+            dict:set(clave_token, "revocado", CACHE_TTL + 5)
           end
 
           -- ── Token válido: propagar identidad al microservicio destino ───
-          local payload = cjson.decode(res.body)
           if payload then
             kong.service.request.set_header("X-User-Id",   tostring(payload.sub  or ""))
             kong.service.request.set_header("X-User-Role", tostring(payload.role or ""))
@@ -134,7 +178,6 @@ plugins:
             -- Permite 60 solicitudes por usuario por minuto sin importar cuántas
             -- IPs distintas usa. Protege contra abuso multi-IP por usuario.
             local user_id = tostring(payload.sub or "")
-            local dict    = ngx.shared.omnicitas_rl
             if user_id ~= "" and dict then
               local limit  = 60   -- solicitudes por usuario por ventana
               local window = 60   -- segundos

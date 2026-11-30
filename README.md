@@ -74,7 +74,7 @@ Internet (HTTPS :443)
         ├── user-service        :8002  →  db-users       (afiliados)
         ├── appointment-service :8003  →  db-appointments + rabbitmq (citas, Saga)
         ├── medical-service     :8004  →  db-medical     (medicos, especialidades, sedes, jornadas, horarios, dias_no_habiles) + GraphQL
-        └── notification-service:8005  →  placeholder (RabbitMQ consumer — stub)
+        └── notification-service:8005  →  rabbitmq (consume cita.* y emite notificaciones)
         │
    [net-data]
         ├── db-auth
@@ -87,10 +87,11 @@ Internet (HTTPS :443)
 ### Comunicación inter-servicios
 
 - **Frontend → Kong → Microservicio**: Todo el tráfico público pasa por Kong (HTTPS → Nginx → Kong → servicio).
-- **Kong → auth-service (validación)**: Para cada request protegido, Kong llama internamente a `http://auth-service:8001/api/internal/auth/validate` vía pre-function Lua antes de hacer forward.
+- **Kong → auth-service (validación)**: la pre-function Lua valida el token con `http://auth-service:8001/api/internal/auth/validate` y guarda la respuesta válida en caché (`ngx.shared`, 30 s como máximo y nunca más allá del `exp` del token). El rol se comprueba en Kong en cada request; al hacer logout el token se marca como revocado en la caché al instante.
 - **appointment-service → medical-service**: Llamadas HTTP internas para obtener y bloquear horarios (`/internal/horarios/{id}`). Protegidas por Circuit Breaker.
 - **appointment-service → user-service**: Llamadas HTTP internas para validar afiliados. Protegidas por Circuit Breaker.
-- **appointment-service → RabbitMQ**: Publica eventos best-effort (no bloquea la transacción si falla).
+- **appointment-service → RabbitMQ**: patrón *outbox*. El evento se guarda en la tabla `eventos_pendientes` en la misma transacción que la cita y una tarea en segundo plano lo publica (cada `OUTBOX_INTERVALO_S`, 2 s por defecto). Si RabbitMQ cae, los eventos se retrasan pero no se pierden.
+- **RabbitMQ → notification-service**: cola durable `notificaciones.citas` enlazada a `cita.*`; confirmación manual (ack) y descarte de duplicados por `message_id`.
 
 ---
 
@@ -239,12 +240,14 @@ Configuración declarativa en `kong/kong.yml` (DB-less mode).
 - `MEDICAL_SERVICE_CB`: appointment → medical (fail_max=3, reset=30s)
 - `USER_SERVICE_CB`: appointment → user (fail_max=3, reset=30s)
 
-**Eventos RabbitMQ publicados (best-effort):**
+**Eventos RabbitMQ (outbox transaccional, entrega al menos una vez):**
 - `cita.created` — al agendar
 - `cita.cancelled` — al cancelar
 - `cita.rescheduled` — al reagendar
 
 Exchange: `omnicitas.events` (topic, durable). Conexión: `settings.RABBITMQ_URL`.
+Mensaje: `{"id": <message_id>, "tipo": <routing key>, "ocurrido_en": <iso>, "cita": {...}}`, persistente y con `mandatory`: si todavía no hay ninguna cola enlazada, el evento queda pendiente y se reintenta.
+Seguimiento: `SELECT * FROM eventos_pendientes WHERE publicado_en IS NULL` (columnas `intentos` y `ultimo_error`).
 
 ---
 
@@ -397,7 +400,7 @@ Al agendar una cita:
 5. **Chequeo 24h** (omitido para admin).
 6. **Bloquear horario** → medical-service PATCH `/internal/horarios/{id}/ocupar` (SELECT FOR UPDATE) → si ya ocupado → 409.
 7. **INSERT cita** → si falla → **compensar** liberando el horario.
-8. **Publicar evento** `cita.created` a RabbitMQ (best-effort, no bloquea).
+8. **Registrar evento** `cita.created` en el outbox, en la misma transacción del INSERT; la tarea en segundo plano lo publica en RabbitMQ.
 
 Al reagendar:
 1. Validar cita y permisos.
@@ -1064,7 +1067,7 @@ OmniCitasApp/
     └── notification-service/   PLACEHOLDER
         └── src/
             ├── app.py           health endpoint únicamente
-            └── consumer/        rabbitmq_consumer.py (stub, no activo)
+            └── consumer/        rabbitmq_consumer.py (consumidor cita.*), notificaciones.py (texto + duplicados)
 ```
 
 ---

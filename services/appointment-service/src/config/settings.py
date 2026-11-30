@@ -19,6 +19,8 @@ class Settings:
     USER_SERVICE_URL: str = os.environ.get("USER_SERVICE_URL", "http://user-service:8002")
     # Sin credenciales por defecto; vacío = no se publican eventos (se registra un aviso)
     RABBITMQ_URL: str = os.environ.get("RABBITMQ_URL", "")
+    # Cada cuántos segundos se publican los eventos pendientes del outbox
+    OUTBOX_INTERVALO_S: float = float(os.environ.get("OUTBOX_INTERVALO_S", "2"))
 
 
 settings = Settings()

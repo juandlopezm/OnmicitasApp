@@ -10,6 +10,7 @@ import os
 # Must be set before importing src.* (the engine is created at import time).
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 
+import json
 from datetime import date, timedelta
 
 import pytest
@@ -19,8 +20,8 @@ from sqlalchemy.pool import StaticPool
 
 from src.config.database import Base
 from src.models.cita import Cita  # noqa: F401  (registers the table)
+from src.models.evento_pendiente import EventoPendiente  # (registers the outbox table)
 from src.clients import medical_client, user_client
-from src.services import event_publisher
 
 COTIZANTE_ID = 1
 BENEFICIARIO_ID = 2
@@ -132,10 +133,30 @@ def users(monkeypatch):
 
 
 @pytest.fixture
-def eventos(monkeypatch):
-    publicados: list[tuple[str, dict]] = []
-    monkeypatch.setattr(event_publisher, "publish", lambda rk, payload: publicados.append((rk, payload)))
-    return publicados
+def eventos(db):
+    """Events in the outbox table, as a list of (routing_key, cita) read on every access."""
+    return EventosOutbox(db)
+
+
+class EventosOutbox:
+    def __init__(self, db):
+        self.db = db
+
+    def _filas(self) -> list[tuple[str, dict]]:
+        filas = self.db.query(EventoPendiente).order_by(EventoPendiente.id).all()
+        return [(e.routing_key, json.loads(e.payload)) for e in filas]
+
+    def __iter__(self):
+        return iter(self._filas())
+
+    def __getitem__(self, i):
+        return self._filas()[i]
+
+    def __len__(self):
+        return len(self._filas())
+
+    def __eq__(self, otro):
+        return self._filas() == list(otro)
 
 
 @pytest.fixture

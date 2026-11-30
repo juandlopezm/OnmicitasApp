@@ -17,6 +17,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def init_db():
     from src.models.cita import INDICES_UNICOS
+    from src.models.evento_pendiente import EventoPendiente  # noqa: F401  (tabla outbox)
     Base.metadata.create_all(bind=engine)
     # Unique indexes on existing DBs (create_all only adds indexes to new tables)
     for indice, consulta_duplicados in INDICES_UNICOS:
