@@ -1,4 +1,5 @@
-from datetime import date
+from collections import defaultdict
+from datetime import date, time
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from src.models.horario import Horario
@@ -57,6 +58,38 @@ class HorarioRepository:
             q = q.filter(Horario.estado == estado)
         return q.order_by(Horario.fecha, Horario.hora_inicio).all()
 
+    def existe_solapado(self, medico_id: int, fecha: date, inicio: time, fin: time) -> bool:
+        """True si el médico ya tiene un horario ese día que se cruza con [inicio, fin)."""
+        return (
+            self.db.query(Horario.id)
+            .filter(
+                Horario.medico_id == medico_id,
+                Horario.fecha == fecha,
+                Horario.hora_inicio < fin,
+                Horario.hora_fin > inicio,
+            )
+            .first()
+            is not None
+        )
+
+    def intervalos_por_fecha(
+        self, medico_id: int, desde: date, hasta: date
+    ) -> dict[date, list[tuple[time, time]]]:
+        """Intervalos (inicio, fin) ya existentes del médico, agrupados por fecha."""
+        filas = (
+            self.db.query(Horario.fecha, Horario.hora_inicio, Horario.hora_fin)
+            .filter(
+                Horario.medico_id == medico_id,
+                Horario.fecha >= desde,
+                Horario.fecha <= hasta,
+            )
+            .all()
+        )
+        resultado: dict[date, list[tuple[time, time]]] = defaultdict(list)
+        for fecha, inicio, fin in filas:
+            resultado[fecha].append((inicio, fin))
+        return resultado
+
     def save(self, horario: Horario) -> Horario:
         self.db.add(horario)
         self.db.commit()
@@ -74,6 +107,9 @@ class HorarioRepository:
 
     def commit(self) -> None:
         self.db.commit()
+
+    def rollback(self) -> None:
+        self.db.rollback()
 
     # Días no hábiles
     def get_dias_no_habiles(self) -> list[DiaNoHabil]:

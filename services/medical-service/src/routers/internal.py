@@ -27,11 +27,25 @@ def ocupar(horario_id: int, db: Session = Depends(get_db)):
 
 @router.patch("/internal/horarios/{horario_id}/liberar")
 def liberar(horario_id: int, db: Session = Depends(get_db)):
-    """Release a horario slot (Saga compensation)."""
+    """
+    Release a horario slot (cancel / reschedule / Saga compensation).
+
+    Only 'ocupado' → 'disponible'. Releasing an already free slot is a no-op
+    (idempotent retries); a 'bloqueado' slot is never reopened by this path.
+    """
     repo = HorarioRepository(db)
-    horario = repo.find_by_id(horario_id)
+    horario = repo.find_by_id_for_update(horario_id)
     if not horario:
         raise HTTPException(status_code=404, detail="Horario no encontrado")
+    if horario.estado == "disponible":
+        repo.rollback()  # release the row lock
+        return horario.to_dict()
+    if horario.estado != "ocupado":
+        estado = horario.estado
+        repo.rollback()
+        raise HTTPException(
+            status_code=409, detail=f"El horario está '{estado}' y no puede liberarse"
+        )
     horario.estado = "disponible"
     repo.commit()
     return horario.to_dict()

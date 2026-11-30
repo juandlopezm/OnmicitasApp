@@ -39,6 +39,26 @@ def _get_horario_raw(horario_id: int) -> dict:
     return r.json()
 
 
+@MEDICAL_SERVICE_CB
+def _get_medico_raw(medico_id: int) -> dict:
+    r = httpx.get(
+        f"{settings.MEDICAL_SERVICE_URL}/api/medicos/{medico_id}",
+        timeout=5.0,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
+@MEDICAL_SERVICE_CB
+def _get_sede_raw(sede_id: int) -> dict:
+    r = httpx.get(
+        f"{settings.MEDICAL_SERVICE_URL}/api/sedes/{sede_id}",
+        timeout=5.0,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
 def ocupar_horario(horario_id: int) -> tuple[dict | None, str | None]:
     try:
         return _ocupar_raw(horario_id), None
@@ -65,6 +85,26 @@ def liberar_horario(horario_id: int) -> None:
 def get_horario(horario_id: int) -> dict | None:
     try:
         return _get_horario_raw(horario_id)
+    except pybreaker.CircuitBreakerError:
+        return None
+    except (httpx.RequestError, httpx.HTTPStatusError):
+        return None
+
+
+def get_medico(medico_id: int) -> dict | None:
+    """Datos del médico (especialidad, nombres, activo). None si no se pudo obtener."""
+    try:
+        return _get_medico_raw(medico_id)
+    except pybreaker.CircuitBreakerError:
+        return None
+    except (httpx.RequestError, httpx.HTTPStatusError):
+        return None
+
+
+def get_sede(sede_id: int) -> dict | None:
+    """Datos de la sede. None si no se pudo obtener."""
+    try:
+        return _get_sede_raw(sede_id)
     except pybreaker.CircuitBreakerError:
         return None
     except (httpx.RequestError, httpx.HTTPStatusError):

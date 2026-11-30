@@ -250,6 +250,9 @@ export function AdminCitasPage() {
                           value={cita.estado}
                           onChange={e => solicitarCambioEstado(cita.id, e.target.value as Cita['estado'])}
                           placeholder=""
+                          // Una cita cancelada ya liberó su horario: el backend no permite reactivarla
+                          disabled={cita.estado === 'cancelada' || cambiando === cita.id}
+                          title={cita.estado === 'cancelada' ? 'Una cita cancelada no puede cambiar de estado' : undefined}
                         >
                           {ESTADOS_OPCIONES.map(est => (
                             <SelectItem key={est} value={est}>

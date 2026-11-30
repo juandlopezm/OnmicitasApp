@@ -129,14 +129,17 @@ export async function generarHorarios(
   medicoId: string,
   desde: string,
   hasta: string
-): Promise<number> {
-  const data = await api.post<{ mensaje: string }>('/api/admin/horarios/generar', {
-    medico_id: Number(medicoId),
-    desde,
-    hasta,
-  })
+): Promise<{ generados: number; omitidos: number }> {
+  const data = await api.post<{ mensaje: string; generados?: number; omitidos?: number }>(
+    '/api/admin/horarios/generar',
+    { medico_id: Number(medicoId), desde, hasta },
+  )
+  // Backends anteriores solo devuelven "mensaje": el primer número es el total generado
   const match = data.mensaje.match(/\d+/)
-  return match ? Number(match[0]) : 0
+  return {
+    generados: data.generados ?? (match ? Number(match[0]) : 0),
+    omitidos: data.omitidos ?? 0,
+  }
 }
 
 export async function eliminarHorario(horarioId: string): Promise<void> {

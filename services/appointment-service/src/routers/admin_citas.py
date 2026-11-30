@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from src.config.database import get_db
 from src.services.token_service import verify_token
-from src.services.scheduling_service import SchedulingService
+from src.services.scheduling_service import SchedulingService, id_requerido
 from src.repositories.cita_repository import CitaRepository
 
 router = APIRouter(tags=["Admin — Citas"])
@@ -49,7 +49,7 @@ def crear(
     _: dict = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    afiliado_id = body.pop("afiliado_id")
+    afiliado_id = id_requerido(body, "afiliado_id")
     return SchedulingService(db).agendar(afiliado_id, body, admin=True)
 
 
@@ -60,13 +60,7 @@ def cambiar_estado(
     _: dict = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    repo = CitaRepository(db)
-    cita = repo.find_by_id(cita_id)
-    if not cita:
-        raise HTTPException(status_code=404, detail="Cita no encontrada")
-    cita.estado = body["estado"]
-    repo.commit()
-    return cita.to_dict()
+    return SchedulingService(db).cambiar_estado(cita_id, body.get("estado"))
 
 
 @router.delete("/api/admin/citas/{cita_id}/cancelar")

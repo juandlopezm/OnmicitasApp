@@ -385,14 +385,22 @@ function TabHorarios({ medicos, sedes }: { medicos: MedicoAdmin[]; sedes: Sede[]
     if (!medicoId || !genDesde || !genHasta) return
     setGenerando(true); setMsg(null)
     try {
-      const total = await generarHorarios(medicoId, genDesde, genHasta)
-      if (total === 0) {
+      const { generados, omitidos } = await generarHorarios(medicoId, genDesde, genHasta)
+      const notaOmitidos = omitidos > 0
+        ? ` ${omitidos} se omitieron porque ya existían o se cruzaban con otros horarios.`
+        : ''
+      if (generados === 0 && omitidos > 0) {
+        setMsg({
+          tipo: 'ok',
+          texto: `No había horarios nuevos por generar en ese rango.${notaOmitidos}`,
+        })
+      } else if (generados === 0) {
         setMsg({
           tipo: 'err',
           texto: 'No se generaron horarios. Verifica que el médico tiene jornadas y que el rango de fechas incluye los días configurados.',
         })
       } else {
-        setMsg({ tipo: 'ok', texto: `${total} horarios generados correctamente.` })
+        setMsg({ tipo: 'ok', texto: `${generados} horarios generados correctamente.${notaOmitidos}` })
       }
       handleCargar()          // refrescar tabla
     } catch (e) {

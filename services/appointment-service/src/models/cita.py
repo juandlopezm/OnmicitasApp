@@ -4,8 +4,64 @@ Stores names/labels at creation time so reporting is independent of other servic
 """
 
 from datetime import datetime, timezone
-from sqlalchemy import Column, Index, Integer, String, Date, Time, DateTime
+from sqlalchemy import Column, Index, Integer, String, Date, Time, DateTime, text
 from src.config.database import Base
+
+# Estados en los que la cita todavía ocupa su horario y puede cancelarse o reagendarse.
+ESTADOS_ACTIVOS = frozenset({"programada", "pendiente", "confirmada", "reagendada"})
+# Todos los estados que acepta el sistema.
+ESTADOS_VALIDOS = ESTADOS_ACTIVOS | {"cancelada", "completada", "no_asistio"}
+
+# SQL condition "cita activa", shared by the partial unique indexes below.
+_SQL_ACTIVA = "estado IN (" + ", ".join(f"'{e}'" for e in sorted(ESTADOS_ACTIVOS)) + ")"
+
+
+def _indice_unico_activo(nombre: str, *columnas: str, condicion: str = "") -> Index:
+    """Unique index restricted to active citas (PostgreSQL / SQLite partial index)."""
+    where = text(f"{_SQL_ACTIVA} AND {condicion}" if condicion else _SQL_ACTIVA)
+    return Index(nombre, *columnas, unique=True, postgresql_where=where, sqlite_where=where)
+
+
+# Partial unique indexes: they guarantee at DB level (even with several
+# appointment-service replicas racing) that:
+#   - a patient has at most one active cita per especialidad
+#   - a horario is held by at most one active cita
+# On existing DBs init_db creates them only when there are no duplicates.
+INDICES_UNICOS = (
+    (
+        _indice_unico_activo(
+            "uq_citas_activa_afiliado_especialidad", "afiliado_id", "especialidad_id",
+            condicion="beneficiario_id IS NULL",
+        ),
+        f"""
+        SELECT COUNT(*) FROM (
+            SELECT 1 FROM citas WHERE {_SQL_ACTIVA} AND beneficiario_id IS NULL
+            GROUP BY afiliado_id, especialidad_id HAVING COUNT(*) > 1
+        ) duplicados
+        """,
+    ),
+    (
+        _indice_unico_activo(
+            "uq_citas_activa_beneficiario_especialidad", "beneficiario_id", "especialidad_id",
+            condicion="beneficiario_id IS NOT NULL",
+        ),
+        f"""
+        SELECT COUNT(*) FROM (
+            SELECT 1 FROM citas WHERE {_SQL_ACTIVA} AND beneficiario_id IS NOT NULL
+            GROUP BY beneficiario_id, especialidad_id HAVING COUNT(*) > 1
+        ) duplicados
+        """,
+    ),
+    (
+        _indice_unico_activo("uq_citas_activa_horario", "horario_id"),
+        f"""
+        SELECT COUNT(*) FROM (
+            SELECT 1 FROM citas WHERE {_SQL_ACTIVA}
+            GROUP BY horario_id HAVING COUNT(*) > 1
+        ) duplicados
+        """,
+    ),
+)
 
 
 class Cita(Base):
@@ -24,6 +80,7 @@ class Cita(Base):
         Index("ix_citas_estado_fecha", "estado", "fecha"),
         # Idempotency / saga compensation: lookup by slot reference
         Index("ix_citas_horario_id", "horario_id"),
+        *(indice for indice, _ in INDICES_UNICOS),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)

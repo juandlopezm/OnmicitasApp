@@ -14,7 +14,14 @@ class Horario(Base):
         Index("ix_horarios_fecha_estado", "fecha", "estado"),
         # Sede-based queries: admin may list slots by sede
         Index("ix_horarios_sede_fecha", "sede_id", "fecha"),
+        # Un médico no puede tener dos horarios que empiecen a la misma hora el mismo día.
+        # En bases existentes lo crea init_db solo si no hay duplicados previos.
+        Index("uq_horarios_medico_fecha_hora", "medico_id", "fecha", "hora_inicio", unique=True),
     )
+
+    # Estados que el admin puede asignar al crear un horario manualmente.
+    # "ocupado" solo lo asigna la Saga de appointment-service vía /internal.
+    ESTADOS_CREACION = frozenset({"disponible", "bloqueado"})
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     medico_id = Column(Integer, ForeignKey("medicos.id"), nullable=False)

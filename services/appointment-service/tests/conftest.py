@@ -1,0 +1,152 @@
+"""
+Fixtures for appointment-service unit tests.
+
+No Docker needed: the DB is in-memory SQLite and the calls to medical-service,
+user-service and RabbitMQ are replaced with in-memory fakes.
+"""
+
+import os
+
+# Must be set before importing src.* (the engine is created at import time).
+os.environ.setdefault("DATABASE_URL", "sqlite://")
+
+from datetime import date, timedelta
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from src.config.database import Base
+from src.models.cita import Cita  # noqa: F401  (registers the table)
+from src.clients import medical_client, user_client
+from src.services import event_publisher
+
+COTIZANTE_ID = 1
+BENEFICIARIO_ID = 2
+OTRO_COTIZANTE_ID = 3
+BENEFICIARIO_AJENO_ID = 4
+
+MEDICO_ID = 10
+OTRO_MEDICO_ID = 11
+ESPECIALIDAD_ID = 5
+SEDE_ID = 7
+
+FECHA_FUTURA = (date.today() + timedelta(days=10)).isoformat()
+
+
+class FakeMedical:
+    """In-memory medical-service: horarios with state, plus médicos and sedes."""
+
+    def __init__(self):
+        self.horarios = {
+            100: self._horario(100, MEDICO_ID, "08:00:00", "08:30:00"),
+            101: self._horario(101, MEDICO_ID, "08:30:00", "09:00:00"),
+            102: self._horario(102, MEDICO_ID, "09:00:00", "09:30:00"),
+            200: self._horario(200, OTRO_MEDICO_ID, "08:00:00", "08:30:00"),
+        }
+        self.medicos = {
+            MEDICO_ID: {
+                "id": MEDICO_ID, "nombres": "Ana", "apellidos": "Pérez",
+                "especialidad_id": ESPECIALIDAD_ID, "especialidad_nombre": "Medicina General",
+                "activo": True,
+            },
+            OTRO_MEDICO_ID: {
+                "id": OTRO_MEDICO_ID, "nombres": "Luis", "apellidos": "Gómez",
+                "especialidad_id": 6, "especialidad_nombre": "Odontología", "activo": True,
+            },
+        }
+        self.sedes = {SEDE_ID: {"id": SEDE_ID, "nombre": "Sede Norte"}}
+        self.liberaciones: list[int] = []
+        self.ocupaciones: list[int] = []
+
+    @staticmethod
+    def _horario(hid, medico_id, inicio, fin):
+        return {
+            "id": hid, "medico_id": medico_id, "sede_id": SEDE_ID, "fecha": FECHA_FUTURA,
+            "hora_inicio": inicio, "hora_fin": fin, "estado": "disponible",
+        }
+
+    def get_horario(self, horario_id):
+        h = self.horarios.get(horario_id)
+        return dict(h) if h else None
+
+    def get_medico(self, medico_id):
+        m = self.medicos.get(medico_id)
+        return dict(m) if m else None
+
+    def get_sede(self, sede_id):
+        s = self.sedes.get(sede_id)
+        return dict(s) if s else None
+
+    def ocupar_horario(self, horario_id):
+        h = self.horarios.get(horario_id)
+        if not h:
+            return None, "Horario no disponible: Horario no encontrado"
+        if h["estado"] != "disponible":
+            return None, "Horario no disponible: El horario ya no está disponible"
+        h["estado"] = "ocupado"
+        self.ocupaciones.append(horario_id)
+        return dict(h), None
+
+    def liberar_horario(self, horario_id):
+        self.liberaciones.append(horario_id)
+        if horario_id in self.horarios:
+            self.horarios[horario_id]["estado"] = "disponible"
+
+
+class FakeUsers:
+    def __init__(self):
+        self.usuarios = {
+            COTIZANTE_ID: {"id": COTIZANTE_ID, "nombres": "Carlos", "apellidos": "Ruiz",
+                           "tipo": "cotizante", "cotizante_id": None, "estado": "activo"},
+            BENEFICIARIO_ID: {"id": BENEFICIARIO_ID, "nombres": "Sofía", "apellidos": "Ruiz",
+                              "tipo": "beneficiario", "cotizante_id": COTIZANTE_ID, "estado": "activo"},
+            OTRO_COTIZANTE_ID: {"id": OTRO_COTIZANTE_ID, "nombres": "Marta", "apellidos": "Díaz",
+                                "tipo": "cotizante", "cotizante_id": None, "estado": "activo"},
+            BENEFICIARIO_AJENO_ID: {"id": BENEFICIARIO_AJENO_ID, "nombres": "Pablo", "apellidos": "Díaz",
+                                    "tipo": "beneficiario", "cotizante_id": OTRO_COTIZANTE_ID,
+                                    "estado": "activo"},
+        }
+
+    def get_user(self, user_id):
+        u = self.usuarios.get(user_id)
+        if not u:
+            return None, user_client.USER_NOT_FOUND
+        return dict(u), None
+
+
+@pytest.fixture
+def medical(monkeypatch):
+    fake = FakeMedical()
+    for name in ("get_horario", "get_medico", "get_sede", "ocupar_horario", "liberar_horario"):
+        monkeypatch.setattr(medical_client, name, getattr(fake, name))
+    return fake
+
+
+@pytest.fixture
+def users(monkeypatch):
+    fake = FakeUsers()
+    monkeypatch.setattr(user_client, "get_user", fake.get_user)
+    return fake
+
+
+@pytest.fixture
+def eventos(monkeypatch):
+    publicados: list[tuple[str, dict]] = []
+    monkeypatch.setattr(event_publisher, "publish", lambda rk, payload: publicados.append((rk, payload)))
+    return publicados
+
+
+@pytest.fixture
+def db():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(bind=engine)
+    session = sessionmaker(autocommit=False, autoflush=False, bind=engine)()
+    try:
+        yield session
+    finally:
+        session.close()
+        engine.dispose()

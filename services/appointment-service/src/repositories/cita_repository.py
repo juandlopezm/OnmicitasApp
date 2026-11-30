@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from src.models.cita import Cita
+from src.models.cita import Cita, ESTADOS_ACTIVOS
 
 
 class CitaRepository:
@@ -9,12 +9,16 @@ class CitaRepository:
     def find_by_id(self, cita_id: int) -> Cita | None:
         return self.db.query(Cita).filter(Cita.id == cita_id).first()
 
+    def find_by_id_for_update(self, cita_id: int) -> Cita | None:
+        """SELECT ... FOR UPDATE: evita que dos solicitudes simultáneas cambien la misma cita."""
+        return self.db.query(Cita).filter(Cita.id == cita_id).with_for_update().first()
+
     def get_activas_afiliado(self, afiliado_id: int) -> list[Cita]:
         return (
             self.db.query(Cita)
             .filter(
                 Cita.afiliado_id == afiliado_id,
-                Cita.estado.in_(["programada", "pendiente", "confirmada", "reagendada"]),
+                Cita.estado.in_(ESTADOS_ACTIVOS),
             )
             .order_by(Cita.fecha, Cita.hora_inicio)
             .all()
@@ -53,10 +57,9 @@ class CitaRepository:
         beneficiario_id: int | None = None,
     ) -> bool:
         """Retorna True si el paciente ya tiene una cita activa para esa especialidad."""
-        estados_activos = ["programada", "pendiente", "confirmada", "reagendada"]
         q = self.db.query(Cita).filter(
             Cita.especialidad_id == especialidad_id,
-            Cita.estado.in_(estados_activos),
+            Cita.estado.in_(ESTADOS_ACTIVOS),
         )
         if beneficiario_id is not None:
             q = q.filter(Cita.beneficiario_id == beneficiario_id)
@@ -75,3 +78,6 @@ class CitaRepository:
 
     def commit(self) -> None:
         self.db.commit()
+
+    def rollback(self) -> None:
+        self.db.rollback()

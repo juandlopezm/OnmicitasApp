@@ -38,6 +38,20 @@ class MedicoRepository:
     def get_jornadas(self, medico_id: int) -> list[JornadaMedico]:
         return self.db.query(JornadaMedico).filter(JornadaMedico.medico_id == medico_id).all()
 
+    def existe_jornada_solapada(self, medico_id: int, dia_semana: int, inicio, fin) -> bool:
+        """True si el médico ya tiene una jornada ese día de la semana que se cruza con [inicio, fin)."""
+        return (
+            self.db.query(JornadaMedico.id)
+            .filter(
+                JornadaMedico.medico_id == medico_id,
+                JornadaMedico.dia_semana == dia_semana,
+                JornadaMedico.hora_inicio < fin,
+                JornadaMedico.hora_fin > inicio,
+            )
+            .first()
+            is not None
+        )
+
     def save_jornada(self, jornada: JornadaMedico) -> JornadaMedico:
         self.db.add(jornada)
         self.db.commit()

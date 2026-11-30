@@ -1,7 +1,10 @@
 from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from src.config.database import get_db
+from src.repositories.medico_repository import MedicoRepository
+from src.services import validacion
 from src.models.horario import Horario
 from src.models.dia_no_habil import DiaNoHabil
 from src.repositories.horario_repository import HorarioRepository
@@ -38,25 +41,54 @@ def listar_admin(
 
 @router.post("/api/admin/horarios", status_code=201)
 def crear_horario(body: dict, _: dict = Depends(require_admin), db: Session = Depends(get_db)):
-    from datetime import time as dtime
+    medico_id = validacion.entero(body, "medico_id")
+    sede_id = validacion.entero(body, "sede_id")
+    fecha = validacion.fecha(body, "fecha")
+    hora_inicio = validacion.hora(body, "hora_inicio")
+    hora_fin = validacion.hora(body, "hora_fin")
+    validacion.rango_horas(hora_inicio, hora_fin)
+    estado = body.get("estado") or "disponible"
+    if estado not in Horario.ESTADOS_CREACION:
+        raise HTTPException(
+            status_code=422,
+            detail="El estado inicial debe ser 'disponible' o 'bloqueado'",
+        )
+    if not MedicoRepository(db).find_by_id(medico_id):
+        raise HTTPException(status_code=404, detail="Médico no encontrado")
+
+    repo = HorarioRepository(db)
+    if repo.existe_solapado(medico_id, fecha, hora_inicio, hora_fin):
+        raise HTTPException(
+            status_code=409, detail="El médico ya tiene un horario que se cruza con ese rango"
+        )
     horario = Horario(
-        medico_id=body["medico_id"],
-        sede_id=body["sede_id"],
-        fecha=date.fromisoformat(body["fecha"]),
-        hora_inicio=dtime.fromisoformat(body["hora_inicio"]),
-        hora_fin=dtime.fromisoformat(body["hora_fin"]),
-        estado=body.get("estado", "disponible"),
+        medico_id=medico_id,
+        sede_id=sede_id,
+        fecha=fecha,
+        hora_inicio=hora_inicio,
+        hora_fin=hora_fin,
+        estado=estado,
     )
-    return HorarioRepository(db).save(horario).to_dict()
+    try:
+        return repo.save(horario).to_dict()
+    except IntegrityError:
+        repo.rollback()
+        raise HTTPException(
+            status_code=409, detail="El médico ya tiene un horario que empieza a esa hora"
+        )
 
 
 @router.post("/api/admin/horarios/generar")
 def generar(body: dict, _: dict = Depends(require_admin), db: Session = Depends(get_db)):
-    medico_id = body["medico_id"]
-    desde = date.fromisoformat(body["desde"])
-    hasta = date.fromisoformat(body["hasta"])
-    total = SlotService(db).generar(medico_id, desde, hasta)
-    return {"mensaje": f"{total} horarios generados"}
+    medico_id = validacion.entero(body, "medico_id")
+    desde = validacion.fecha(body, "desde")
+    hasta = validacion.fecha(body, "hasta")
+    generados, omitidos = SlotService(db).generar(medico_id, desde, hasta)
+    # "mensaje" keeps the generated count as its first number (the frontend parses it)
+    mensaje = f"{generados} horarios generados"
+    if omitidos:
+        mensaje += f"; {omitidos} omitidos porque ya existían o se cruzaban con otros"
+    return {"mensaje": mensaje, "generados": generados, "omitidos": omitidos}
 
 
 @router.delete("/api/admin/horarios/{horario_id}")

@@ -1,23 +1,59 @@
 """
 SchedulingService — Saga pattern for appointment scheduling.
 
-Saga steps:
-  1. Validate afiliado → user-service (Circuit Breaker)
-  2. Get horario details → medical-service
+Saga steps (agendar):
+  1. Validate afiliado (and beneficiario ownership) → user-service (Circuit Breaker)
+  2. Get horario + médico + sede → medical-service (source of truth for
+     especialidad and snapshot names; client-sent values are not trusted)
   3. Lock horario → medical-service PATCH /internal/horarios/{id}/ocupar (SELECT FOR UPDATE)
   4. INSERT cita
   5. If INSERT fails → compensate: liberar horario
   6. Publish cita.created to RabbitMQ (best-effort)
+
+Only citas in an active state (ESTADOS_ACTIVOS) hold a horario; cancel and
+reschedule are rejected for any other state so a horario is never released twice.
 """
 
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime, time, timezone, timedelta
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
-from src.models.cita import Cita
+from src.models.cita import Cita, ESTADOS_ACTIVOS, ESTADOS_VALIDOS
 from src.repositories.cita_repository import CitaRepository
 from src.clients import medical_client, user_client
 from src.services import event_publisher
+
+
+def id_requerido(body: dict, campo: str) -> int:
+    valor = id_opcional(body, campo)
+    if valor is None:
+        raise HTTPException(status_code=422, detail=f"El campo '{campo}' es obligatorio")
+    return valor
+
+
+def id_opcional(body: dict, campo: str) -> int | None:
+    valor = body.get(campo)
+    if valor is None or valor == "":
+        return None
+    if isinstance(valor, bool):
+        raise HTTPException(status_code=422, detail=f"El campo '{campo}' debe ser numérico")
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail=f"El campo '{campo}' debe ser numérico")
+
+
+_MSG_HORARIO_TOMADO = "El horario seleccionado ya está asignado a otra cita"
+
+
+def _es_conflicto_de_horario(exc: IntegrityError) -> bool:
+    """True if the violated unique index is the one on horario_id (vs. especialidad)."""
+    return "horario" in str(exc.orig).lower()
+
+
+def _hora(valor) -> time:
+    return valor if isinstance(valor, time) else time.fromisoformat(valor)
 
 
 class SchedulingService:
@@ -25,37 +61,63 @@ class SchedulingService:
         self.db = db
         self.repo = CitaRepository(db)
 
+    # ── Agendar ───────────────────────────────────────────────────────────────
+
     def agendar(self, afiliado_id: int, body: dict, admin: bool = False) -> dict:
-        horario_id = body["horario_id"]
+        horario_id = id_requerido(body, "horario_id")
+        beneficiario_id = id_opcional(body, "beneficiario_id")
+        especialidad_solicitada = id_opcional(body, "especialidad_id")
 
-        # Step 1 — Validate afiliado
-        afiliado, err = user_client.get_user(afiliado_id)
-        if err:
-            raise HTTPException(status_code=503, detail=err)
+        # Step 1 — Validate afiliado and, if present, that the beneficiario is theirs
+        afiliado = self._obtener_usuario(afiliado_id)
+        if afiliado.get("estado", "activo") != "activo":
+            raise HTTPException(status_code=403, detail="La cuenta del afiliado no está activa")
 
-        # Validate beneficiario if provided
-        beneficiario_id = body.get("beneficiario_id")
         beneficiario = None
-        if beneficiario_id:
-            beneficiario, err = user_client.get_user(beneficiario_id)
-            if err:
-                raise HTTPException(status_code=503, detail=err)
+        if beneficiario_id is not None:
+            beneficiario = self._obtener_usuario(beneficiario_id)
+            if (
+                beneficiario.get("tipo") != "beneficiario"
+                or beneficiario.get("cotizante_id") != afiliado_id
+            ):
+                raise HTTPException(
+                    status_code=403, detail="El beneficiario no está asociado a este afiliado"
+                )
+            if beneficiario.get("estado", "activo") != "activo":
+                raise HTTPException(status_code=422, detail="El beneficiario no está activo")
 
-        # Step 1b — Duplicate check: same patient + same specialty already active
-        especialidad_id = body.get("especialidad_id", 0)
+        # Step 2 — Horario, médico y sede desde medical-service
+        horario = medical_client.get_horario(horario_id)
+        if not horario:
+            raise HTTPException(
+                status_code=503, detail="Servicio médico en mantenimiento. Intente más tarde."
+            )
+
+        medico = medical_client.get_medico(horario["medico_id"])
+        if not medico:
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo obtener la información del médico. Intente más tarde.",
+            )
+        if not medico.get("activo", True):
+            raise HTTPException(
+                status_code=409, detail="El médico no está disponible para agendar citas"
+            )
+
+        especialidad_id = medico["especialidad_id"]
+        if especialidad_solicitada is not None and especialidad_solicitada != especialidad_id:
+            raise HTTPException(
+                status_code=422,
+                detail="El horario seleccionado no corresponde a la especialidad elegida",
+            )
+
+        # Duplicate check: same patient + same specialty already active
         if self.repo.existe_cita_activa_para_especialidad(afiliado_id, especialidad_id, beneficiario_id):
             quien = "el beneficiario" if beneficiario_id else "usted"
             raise HTTPException(
                 status_code=409,
                 detail=f"Ya existe una cita activa para esta especialidad para {quien}. "
                        "Cancele la cita existente antes de agendar una nueva.",
-            )
-
-        # Step 2 — Get horario details
-        horario = medical_client.get_horario(horario_id)
-        if not horario:
-            raise HTTPException(
-                status_code=503, detail="Servicio médico en mantenimiento. Intente más tarde."
             )
 
         # 24h advance check (skip for admin)
@@ -66,6 +128,12 @@ class SchedulingService:
                 raise HTTPException(
                     status_code=422, detail="Las citas deben agendarse con al menos 24 horas de anticipación"
                 )
+
+        # Snapshot names come from medical-service, never from the request body
+        sede = medical_client.get_sede(horario["sede_id"])
+        medico_nombre = f"{medico.get('nombres', '')} {medico.get('apellidos', '')}".strip()
+        especialidad_nombre = medico.get("especialidad_nombre") or ""
+        sede_nombre = (sede or {}).get("nombre") or ""
 
         # Step 3 — Lock horario (Saga step)
         locked, err = medical_client.ocupar_horario(horario_id)
@@ -81,23 +149,35 @@ class SchedulingService:
                 afiliado_id=afiliado_id,
                 beneficiario_id=beneficiario_id,
                 medico_id=horario["medico_id"],
-                especialidad_id=body.get("especialidad_id", 0),
+                especialidad_id=especialidad_id,
                 sede_id=horario["sede_id"],
                 horario_id=horario_id,
                 paciente_nombre=paciente_nombre,
-                medico_nombre=body.get("medico_nombre", ""),
-                especialidad_nombre=body.get("especialidad_nombre", ""),
-                sede_nombre=body.get("sede_nombre", ""),
+                medico_nombre=medico_nombre,
+                especialidad_nombre=especialidad_nombre,
+                sede_nombre=sede_nombre,
                 fecha=date.fromisoformat(horario["fecha"]),
-                hora_inicio=horario["hora_inicio"],
-                hora_fin=horario["hora_fin"],
+                hora_inicio=_hora(horario["hora_inicio"]),
+                hora_fin=_hora(horario["hora_fin"]),
                 estado="programada",
                 canal=body.get("canal", "web"),
                 notas=body.get("notas"),
             )
             cita = self.repo.save(cita)
+        except IntegrityError as exc:
+            # A concurrent request (another replica) won the race: unique index violated
+            self.repo.rollback()
+            medical_client.liberar_horario(horario_id)
+            if _es_conflicto_de_horario(exc):
+                raise HTTPException(status_code=409, detail=_MSG_HORARIO_TOMADO) from exc
+            quien = "el beneficiario" if beneficiario_id else "usted"
+            raise HTTPException(
+                status_code=409,
+                detail=f"Ya existe una cita activa para esta especialidad para {quien}.",
+            ) from exc
         except Exception as exc:
             # Step 5 — Compensate: release horario
+            self.repo.rollback()
             medical_client.liberar_horario(horario_id)
             raise HTTPException(status_code=500, detail="Error al registrar la cita") from exc
 
@@ -106,22 +186,137 @@ class SchedulingService:
 
         return cita.to_dict()
 
+    # ── Cancelar ──────────────────────────────────────────────────────────────
+
     def cancelar(self, cita_id: int, afiliado_id: int | None = None, admin: bool = False) -> dict:
-        cita = self.repo.find_by_id(cita_id)
+        cita = self._cita_para_modificar(cita_id, afiliado_id, accion="cancelar")
+        if not admin:
+            self._validar_anticipacion(cita, accion="cancelar")
+        return self._cancelar(cita)
+
+    # ── Reagendar ─────────────────────────────────────────────────────────────
+
+    def reagendar(self, cita_id: int, body: dict, afiliado_id: int | None = None, admin: bool = False) -> dict:
+        nuevo_horario_id = id_requerido(body, "horario_id")
+
+        cita = self._cita_para_modificar(cita_id, afiliado_id, accion="reagendar")
+        if not admin:
+            self._validar_anticipacion(cita, accion="reagendar")
+
+        if nuevo_horario_id == cita.horario_id:
+            raise HTTPException(status_code=422, detail="Seleccione un horario distinto al actual")
+
+        nuevo_horario = medical_client.get_horario(nuevo_horario_id)
+        if not nuevo_horario:
+            raise HTTPException(status_code=503, detail="No se pudo obtener el nuevo horario")
+
+        # The cita keeps its médico/especialidad, so the new slot must be with the same médico
+        if nuevo_horario["medico_id"] != cita.medico_id:
+            raise HTTPException(
+                status_code=422, detail="El nuevo horario debe ser con el mismo médico de la cita"
+            )
+
+        # Lock new slot
+        locked, err = medical_client.ocupar_horario(nuevo_horario_id)
+        if err:
+            raise HTTPException(status_code=409, detail=err)
+
+        # Update cita first; the old slot is released only after the commit succeeds,
+        # so a failure never leaves the patient without either slot.
+        old_horario_id = cita.horario_id
+        cita.horario_id = nuevo_horario_id
+        cita.fecha = date.fromisoformat(nuevo_horario["fecha"])
+        cita.hora_inicio = _hora(nuevo_horario["hora_inicio"])
+        cita.hora_fin = _hora(nuevo_horario["hora_fin"])
+        if nuevo_horario["sede_id"] != cita.sede_id:
+            sede = medical_client.get_sede(nuevo_horario["sede_id"])
+            cita.sede_nombre = (sede or {}).get("nombre") or ""
+        cita.sede_id = nuevo_horario["sede_id"]
+        try:
+            self.repo.commit()
+        except Exception as exc:
+            # Saga compensation: the cita still points to the old slot; free the new one
+            self.repo.rollback()
+            medical_client.liberar_horario(nuevo_horario_id)
+            if isinstance(exc, IntegrityError):
+                raise HTTPException(status_code=409, detail=_MSG_HORARIO_TOMADO) from exc
+            raise HTTPException(status_code=500, detail="Error al reagendar la cita") from exc
+
+        medical_client.liberar_horario(old_horario_id)
+        event_publisher.cita_rescheduled(cita.to_dict())
+        return cita.to_dict()
+
+    # ── Cambio de estado (admin) ──────────────────────────────────────────────
+
+    def cambiar_estado(self, cita_id: int, nuevo_estado) -> dict:
+        if nuevo_estado not in ESTADOS_VALIDOS:
+            permitidos = ", ".join(sorted(ESTADOS_VALIDOS))
+            raise HTTPException(
+                status_code=422, detail=f"Estado inválido. Valores permitidos: {permitidos}"
+            )
+
+        cita = self.repo.find_by_id_for_update(cita_id)
         if not cita:
             raise HTTPException(status_code=404, detail="Cita no encontrada")
 
-        if afiliado_id and cita.afiliado_id != afiliado_id:
-            raise HTTPException(status_code=403, detail="No puedes cancelar una cita de otro afiliado")
+        if cita.estado == nuevo_estado:
+            self.repo.rollback()  # release the row lock
+            return cita.to_dict()
 
-        if not admin:
-            ahora = datetime.now(timezone.utc)
-            fecha_cita = datetime.combine(cita.fecha, cita.hora_inicio).replace(tzinfo=timezone.utc)
-            if fecha_cita - ahora < timedelta(hours=24):
-                raise HTTPException(
-                    status_code=422, detail="Solo se puede cancelar con al menos 24 horas de anticipación"
-                )
+        # A cancelled cita already gave its horario back; reviving it could double-book.
+        if cita.estado == "cancelada":
+            self.repo.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Una cita cancelada no puede cambiar de estado. Agende una nueva cita.",
+            )
 
+        if nuevo_estado == "cancelada":
+            return self._cancelar(cita)
+
+        cita.estado = nuevo_estado
+        self.repo.commit()
+        return cita.to_dict()
+
+    # ── Helpers ───────────────────────────────────────────────────────────────
+
+    def _obtener_usuario(self, user_id: int) -> dict:
+        usuario, err = user_client.get_user(user_id)
+        if err == user_client.USER_NOT_FOUND:
+            raise HTTPException(status_code=404, detail=err)
+        if err:
+            raise HTTPException(status_code=503, detail=err)
+        return usuario
+
+    def _cita_para_modificar(self, cita_id: int, afiliado_id: int | None, accion: str) -> Cita:
+        """Loads the cita with a row lock and checks ownership and active state."""
+        cita = self.repo.find_by_id_for_update(cita_id)
+        if not cita:
+            raise HTTPException(status_code=404, detail="Cita no encontrada")
+
+        if afiliado_id is not None and cita.afiliado_id != afiliado_id:
+            self.repo.rollback()
+            raise HTTPException(status_code=403, detail=f"No puedes {accion} una cita de otro afiliado")
+
+        if cita.estado not in ESTADOS_ACTIVOS:
+            estado = cita.estado
+            self.repo.rollback()
+            raise HTTPException(
+                status_code=409, detail=f"No se puede {accion} una cita en estado '{estado}'"
+            )
+        return cita
+
+    def _validar_anticipacion(self, cita: Cita, accion: str) -> None:
+        ahora = datetime.now(timezone.utc)
+        fecha_cita = datetime.combine(cita.fecha, cita.hora_inicio).replace(tzinfo=timezone.utc)
+        if fecha_cita - ahora < timedelta(hours=24):
+            self.repo.rollback()
+            raise HTTPException(
+                status_code=422,
+                detail=f"Solo se puede {accion} con al menos 24 horas de anticipación",
+            )
+
+    def _cancelar(self, cita: Cita) -> dict:
         cita.estado = "cancelada"
         self.repo.commit()
 
@@ -129,52 +324,4 @@ class SchedulingService:
         medical_client.liberar_horario(cita.horario_id)
         event_publisher.cita_cancelled(cita.to_dict())
 
-        return cita.to_dict()
-
-    def reagendar(self, cita_id: int, body: dict, afiliado_id: int | None = None, admin: bool = False) -> dict:
-        cita = self.repo.find_by_id(cita_id)
-        if not cita:
-            raise HTTPException(status_code=404, detail="Cita no encontrada")
-
-        if afiliado_id and cita.afiliado_id != afiliado_id:
-            raise HTTPException(status_code=403, detail="No puedes reagendar una cita de otro afiliado")
-
-        if not admin:
-            ahora = datetime.now(timezone.utc)
-            fecha_cita = datetime.combine(cita.fecha, cita.hora_inicio).replace(tzinfo=timezone.utc)
-            if fecha_cita - ahora < timedelta(hours=24):
-                raise HTTPException(
-                    status_code=422, detail="Solo se puede reagendar con al menos 24 horas de anticipación"
-                )
-
-        nuevo_horario_id = body["horario_id"]
-        nuevo_horario = medical_client.get_horario(nuevo_horario_id)
-        if not nuevo_horario:
-            raise HTTPException(status_code=503, detail="No se pudo obtener el nuevo horario")
-
-        # Lock new slot
-        locked, err = medical_client.ocupar_horario(nuevo_horario_id)
-        if err:
-            raise HTTPException(status_code=409, detail=err)
-
-        # Release old slot — from this point on the Saga is in-flight
-        old_horario_id = cita.horario_id
-        medical_client.liberar_horario(old_horario_id)
-
-        # Update cita — wrap commit so we can compensate if it fails
-        cita.horario_id = nuevo_horario_id
-        cita.fecha = date.fromisoformat(nuevo_horario["fecha"])
-        cita.hora_inicio = nuevo_horario["hora_inicio"]
-        cita.hora_fin = nuevo_horario["hora_fin"]
-        cita.sede_id = nuevo_horario["sede_id"]
-        try:
-            self.repo.commit()
-        except Exception as exc:
-            # Saga compensation: release the new slot (it was locked but cita wasn't updated)
-            # and attempt to re-lock the old slot (best-effort; may fail if already taken)
-            medical_client.liberar_horario(nuevo_horario_id)
-            medical_client.ocupar_horario(old_horario_id)
-            raise HTTPException(status_code=500, detail="Error al reagendar la cita") from exc
-
-        event_publisher.cita_rescheduled(cita.to_dict())
         return cita.to_dict()

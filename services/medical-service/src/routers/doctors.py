@@ -6,6 +6,7 @@ from src.models.jornada_medico import JornadaMedico
 from src.repositories.medico_repository import MedicoRepository
 from src.repositories.catalogo_repository import EspecialidadRepository
 from src.routers._auth import require_admin
+from src.services import validacion
 
 router = APIRouter(tags=["Médicos"])
 
@@ -79,14 +80,37 @@ def agregar_jornada(medico_id: int, body: dict, _: dict = Depends(require_admin)
     repo = MedicoRepository(db)
     if not repo.find_by_id(medico_id):
         raise HTTPException(status_code=404, detail="Médico no encontrado")
-    from datetime import time as dtime
+
+    sede_id = validacion.entero(body, "sede_id")
+    dia_semana = validacion.entero(body, "dia_semana", minimo=0, maximo=6)
+    hora_inicio = validacion.hora(body, "hora_inicio")
+    hora_fin = validacion.hora(body, "hora_fin")
+    validacion.rango_horas(hora_inicio, hora_fin)
+    if body.get("duracion_cita_min") in (None, ""):
+        duracion = 30
+    else:
+        duracion = validacion.entero(body, "duracion_cita_min", minimo=5, maximo=480)
+    minutos_jornada = (
+        (hora_fin.hour * 60 + hora_fin.minute) - (hora_inicio.hour * 60 + hora_inicio.minute)
+    )
+    if duracion > minutos_jornada:
+        raise HTTPException(
+            status_code=422,
+            detail="La duración de la cita no puede ser mayor que la jornada",
+        )
+    if repo.existe_jornada_solapada(medico_id, dia_semana, hora_inicio, hora_fin):
+        raise HTTPException(
+            status_code=409,
+            detail="El médico ya tiene una jornada ese día que se cruza con ese horario",
+        )
+
     jornada = JornadaMedico(
         medico_id=medico_id,
-        sede_id=body["sede_id"],
-        dia_semana=body["dia_semana"],
-        hora_inicio=dtime.fromisoformat(body["hora_inicio"]),
-        hora_fin=dtime.fromisoformat(body["hora_fin"]),
-        duracion_cita_min=body.get("duracion_cita_min", 30),
+        sede_id=sede_id,
+        dia_semana=dia_semana,
+        hora_inicio=hora_inicio,
+        hora_fin=hora_fin,
+        duracion_cita_min=duracion,
     )
     return repo.save_jornada(jornada).to_dict()
 
