@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from src.models.medico import Medico
 from src.models.jornada_medico import JornadaMedico
 
@@ -10,8 +10,16 @@ class MedicoRepository:
     def find_by_id(self, medico_id: int) -> Medico | None:
         return self.db.query(Medico).filter(Medico.id == medico_id).first()
 
-    def list_all(self, especialidad_id: int | None = None, activo: bool | None = None) -> list[Medico]:
+    def list_all(
+        self,
+        especialidad_id: int | None = None,
+        activo: bool | None = None,
+        con_jornadas: bool = False,
+    ) -> list[Medico]:
         q = self.db.query(Medico)
+        if con_jornadas:
+            # Una sola consulta extra para todas las jornadas (antes: una por médico, N+1)
+            q = q.options(selectinload(Medico.jornadas))
         if especialidad_id is not None:
             q = q.filter(Medico.especialidad_id == especialidad_id)
         if activo is not None:
@@ -51,6 +59,9 @@ class MedicoRepository:
             .first()
             is not None
         )
+
+    def sede_en_uso(self, sede_id: int) -> bool:
+        return self.db.query(JornadaMedico.id).filter(JornadaMedico.sede_id == sede_id).first() is not None
 
     def save_jornada(self, jornada: JornadaMedico) -> JornadaMedico:
         self.db.add(jornada)

@@ -7,10 +7,16 @@ _transform: true
 plugins:
 
   # ── CORS ──────────────────────────────────────────────────────────────────
+  # El frontend se sirve desde el mismo origen que la API (Nginx en
+  # https://localhost), así que CORS solo importa si se abre desde otro origen
+  # (p. ej. `vite dev`): agregue ese origen aquí. El token va en el header
+  # Authorization, no en cookies → credentials: false (antes "*" + credentials,
+  # una combinación que los navegadores rechazan).
   - name: cors
     config:
       origins:
-        - "*"
+        - "https://localhost"
+        - "http://localhost:5173"   # vite dev (npm run dev)
       methods:
         - GET
         - POST
@@ -21,11 +27,10 @@ plugins:
       headers:
         - Authorization
         - Content-Type
-        - X-Required-Role
       # Total de resultados de las listas paginadas (citas, afiliados, horarios)
       exposed_headers:
         - X-Total-Count
-      credentials: true
+      credentials: false
       max_age: 3600
 
   # ── Rate Limiting global (red de seguridad por IP) ────────────────────────

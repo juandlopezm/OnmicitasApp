@@ -117,6 +117,26 @@ class HorarioRepository:
         self.db.commit()
         return len(horarios)
 
+    def tiene_ocupados(self, medico_id: int) -> bool:
+        """True si el médico tiene algún horario ocupado (es decir, con una cita)."""
+        return (
+            self.db.query(Horario.id)
+            .filter(Horario.medico_id == medico_id, Horario.estado == "ocupado")
+            .first()
+            is not None
+        )
+
+    def borrar_libres_de_medico(self, medico_id: int) -> int:
+        """Borra los horarios sin cita (disponible/bloqueado) del médico. No hace commit."""
+        return (
+            self.db.query(Horario)
+            .filter(Horario.medico_id == medico_id, Horario.estado != "ocupado")
+            .delete(synchronize_session=False)
+        )
+
+    def sede_en_uso(self, sede_id: int) -> bool:
+        return self.db.query(Horario.id).filter(Horario.sede_id == sede_id).first() is not None
+
     def delete(self, horario: Horario) -> None:
         self.db.delete(horario)
         self.db.commit()

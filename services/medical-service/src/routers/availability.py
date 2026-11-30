@@ -84,6 +84,12 @@ def eliminar_horario(horario_id: int, _: dict = Depends(require_admin), db: Sess
     horario = repo.find_by_id(horario_id)
     if not horario:
         raise HTTPException(status_code=404, detail="Horario no encontrado")
+    if horario.estado == "ocupado":
+        # La cita seguiría apuntando a un horario inexistente
+        raise HTTPException(
+            status_code=409,
+            detail="El horario tiene una cita asignada. Cancele la cita antes de eliminarlo.",
+        )
     repo.delete(horario)
     return {"mensaje": "Horario eliminado"}
 

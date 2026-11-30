@@ -37,6 +37,36 @@ def _medico_to_type(m) -> MedicoType:
     )
 
 
+def _hora(valor) -> Optional[str]:
+    return str(valor) if valor is not None else None
+
+
+# Los tipos de Strawberry son dataclasses: TODOS sus campos son obligatorios al
+# construirlos. Antes faltaban duracion_min/modalidad y hora_apertura/hora_cierre,
+# y las consultas especialidades/especialidad/sedes fallaban siempre.
+def _especialidad_to_type(e) -> EspecialidadType:
+    return EspecialidadType(
+        id=e.id,
+        nombre=e.nombre,
+        descripcion=e.descripcion,
+        activa=e.activa,
+        duracion_min=e.duracion_min,
+        modalidad=e.modalidad,
+    )
+
+
+def _sede_to_type(s) -> SedeType:
+    return SedeType(
+        id=s.id,
+        nombre=s.nombre,
+        ciudad=s.ciudad,
+        direccion=s.direccion,
+        activa=s.activa,
+        hora_apertura=_hora(s.hora_apertura),
+        hora_cierre=_hora(s.hora_cierre),
+    )
+
+
 @strawberry.type
 class Query:
     @strawberry.field
@@ -48,7 +78,8 @@ class Query:
         db = _db()
         try:
             repo = MedicoRepository(db)
-            return [_medico_to_type(m) for m in repo.list_all(especialidad_id=especialidad_id, activo=activo)]
+            medicos = repo.list_all(especialidad_id=especialidad_id, activo=activo, con_jornadas=True)
+            return [_medico_to_type(m) for m in medicos]
         finally:
             db.close()
 
@@ -65,15 +96,7 @@ class Query:
     def especialidades(self) -> list[EspecialidadType]:
         db = _db()
         try:
-            return [
-                EspecialidadType(
-                    id=e.id,
-                    nombre=e.nombre,
-                    descripcion=e.descripcion,
-                    activa=e.activa,
-                )
-                for e in EspecialidadRepository(db).list_all()
-            ]
+            return [_especialidad_to_type(e) for e in EspecialidadRepository(db).list_all()]
         finally:
             db.close()
 
@@ -84,7 +107,7 @@ class Query:
             e = EspecialidadRepository(db).find_by_id(id)
             if not e:
                 return None
-            return EspecialidadType(id=e.id, nombre=e.nombre, descripcion=e.descripcion, activa=e.activa)
+            return _especialidad_to_type(e)
         finally:
             db.close()
 
@@ -92,10 +115,7 @@ class Query:
     def sedes(self) -> list[SedeType]:
         db = _db()
         try:
-            return [
-                SedeType(id=s.id, nombre=s.nombre, ciudad=s.ciudad, direccion=s.direccion, activa=s.activa)
-                for s in SedeRepository(db).list_all()
-            ]
+            return [_sede_to_type(s) for s in SedeRepository(db).list_all()]
         finally:
             db.close()
 
@@ -128,7 +148,9 @@ class Query:
     ) -> list[MedicoType]:
         db = _db()
         try:
-            medicos = MedicoRepository(db).list_all(especialidad_id=especialidad_id, activo=True)
+            medicos = MedicoRepository(db).list_all(
+                especialidad_id=especialidad_id, activo=True, con_jornadas=True
+            )
             if sede_id is not None:
                 medicos = [
                     m for m in medicos

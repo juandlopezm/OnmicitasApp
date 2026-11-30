@@ -3,6 +3,8 @@ from sqlalchemy.orm import Session
 from src.config.database import get_db
 from src.models.sede import Sede
 from src.repositories.catalogo_repository import SedeRepository
+from src.repositories.horario_repository import HorarioRepository
+from src.repositories.medico_repository import MedicoRepository
 from src.routers._auth import require_admin
 from src.schemas import SedeActualizar, SedeCrear
 
@@ -54,5 +56,11 @@ def eliminar(sede_id: int, _: dict = Depends(require_admin), db: Session = Depen
     sede = repo.find_by_id(sede_id)
     if not sede:
         raise HTTPException(status_code=404, detail="Sede no encontrada")
+    # jornadas y horarios guardan sede_id sin FK: borrarla los dejaría huérfanos
+    if MedicoRepository(db).sede_en_uso(sede_id) or HorarioRepository(db).sede_en_uso(sede_id):
+        raise HTTPException(
+            status_code=409,
+            detail="La sede tiene jornadas u horarios asociados. Desactívela en lugar de eliminarla.",
+        )
     repo.delete(sede)
     return {"mensaje": "Sede eliminada"}

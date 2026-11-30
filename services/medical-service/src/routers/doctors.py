@@ -6,6 +6,7 @@ from src.models.medico import Medico
 from src.models.jornada_medico import JornadaMedico
 from src.repositories.medico_repository import MedicoRepository
 from src.repositories.catalogo_repository import EspecialidadRepository
+from src.repositories.horario_repository import HorarioRepository
 from src.routers._auth import require_admin
 from src.schemas import JornadaCrear, MedicoActualizar, MedicoCrear
 
@@ -87,7 +88,16 @@ def eliminar(medico_id: int, _: dict = Depends(require_admin), db: Session = Dep
     medico = repo.find_by_id(medico_id)
     if not medico:
         raise HTTPException(status_code=404, detail="Médico no encontrado")
-    repo.delete(medico)
+    horarios = HorarioRepository(db)
+    if horarios.tiene_ocupados(medico_id):
+        # Antes: 500 por la FK de horarios, o citas apuntando a un médico inexistente
+        raise HTTPException(
+            status_code=409,
+            detail="El médico tiene citas asignadas. Desactívelo en lugar de eliminarlo.",
+        )
+    # Sin citas: sus horarios libres no sirven sin médico; se borran junto con él
+    horarios.borrar_libres_de_medico(medico_id)
+    repo.delete(medico)  # las jornadas se borran en cascada; hace commit de todo
     return {"mensaje": "Médico eliminado"}
 
 

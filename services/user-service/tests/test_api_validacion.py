@@ -90,3 +90,19 @@ def test_perfil_payload_frontend_con_nulls(client):
         "telefono": None, "departamento": None, "ciudad": None, "ips_medica": None,
     })
     assert r.status_code == 200, r.text
+
+
+# ── Borrado ───────────────────────────────────────────────────────────────────
+
+def test_no_se_borra_cotizante_con_beneficiarios(client, db):
+    client.post("/api/admin/afiliados", json={
+        **NUEVO, "numero_documento": "888", "tipo": "beneficiario", "cotizante_id": COTIZANTE_ID,
+    })
+    r = client.delete(f"/api/admin/afiliados/{COTIZANTE_ID}")
+    assert r.status_code == 409 and "beneficiarios" in _detail(r)
+    assert db.get(Afiliado, COTIZANTE_ID) is not None
+
+
+def test_afiliado_sin_beneficiarios_se_borra(client):
+    nuevo = client.post("/api/admin/afiliados", json=NUEVO).json()
+    assert client.delete(f"/api/admin/afiliados/{nuevo['id']}").status_code == 200

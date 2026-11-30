@@ -634,6 +634,8 @@ Links disponibles: **Página Principal** | **Afiliados** | **Citas** | **Médico
 # entorno genera la suya. La pública se copia a los servicios y a Kong.
 sh scripts/generar_llaves.sh
 # Rotar (invalida todas las sesiones): sh scripts/generar_llaves.sh --force
+# Linux: los servicios corren sin root (uid 10001); para que auth-service lea
+# la privada montada: sudo chown 10001 services/auth-service/keys/private.pem
 
 # ── 2. Configurar variables de entorno ────────────────────────────────────
 # Crea .env con contraseñas aleatorias (no lo sobrescribe si ya existe).

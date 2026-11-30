@@ -35,3 +35,13 @@ echo "Llaves generadas:"
 echo "  privada: $PRIVADA (ignorada por git)"
 for dir in $DESTINOS; do echo "  pública: $dir/public.pem"; done
 echo "Reconstruye kong (docker compose up --build) para que tome la nueva pública."
+
+# auth-service corre como el uid 10001 (no root) y lee la privada desde un
+# volumen montado. En Docker Desktop (Windows/macOS) no hace falta nada; en
+# Linux los permisos del archivo se respetan y con 600 el contenedor no podría
+# leerla.
+if [ "$(uname -s)" = "Linux" ]; then
+  echo ""
+  echo "Linux: dale la privada al usuario del contenedor (uid 10001):"
+  echo "  sudo chown 10001 $PRIVADA"
+fi

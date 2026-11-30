@@ -74,5 +74,11 @@ class AfiliadoService:
         afiliado = self.repo.find_by_id(afiliado_id)
         if not afiliado:
             raise HTTPException(status_code=404, detail="Afiliado no encontrado")
+        if afiliado.beneficiarios:
+            # Antes: 500 por la FK cotizante_id de los beneficiarios
+            raise HTTPException(
+                status_code=409,
+                detail="El afiliado tiene beneficiarios. Reasígnelos o márquelo como inactivo.",
+            )
         self.repo.delete(afiliado)
         return {"mensaje": "Afiliado eliminado"}
