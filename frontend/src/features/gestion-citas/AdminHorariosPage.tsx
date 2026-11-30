@@ -405,6 +405,7 @@ function TabHorarios({ medicos, sedes }: { medicos: MedicoAdmin[]; sedes: Sede[]
       handleCargar()          // refrescar tabla
     } catch (e) {
       setMsg({ tipo: 'err', texto: (e as Error).message })
+    } finally {
       setGenerando(false)
     }
   }

@@ -13,6 +13,7 @@ import { ConfirmacionPage } from '../features/gestion-citas/ConfirmacionPage';
 import { AdminDashboardPage } from '../features/gestion-citas/AdminDashboardPage';
 import { AdminCitasPage } from '../features/gestion-citas/AdminCitasPage';
 import { AdminCrearCitaPage } from '../features/gestion-citas/AdminCrearCitaPage';
+import { AdminHorariosPage } from '../features/gestion-citas/AdminHorariosPage';
 import { AdminMedicosPage } from '../features/gestion-medicos/AdminMedicosPage';
 import { AdminMedicoDetallePage } from '../features/gestion-medicos/AdminMedicoDetallePage';
 // gestion-afiliados feature
@@ -51,6 +52,7 @@ export function AppRouter() {
           <Route path="/admin/citas/nueva" element={<AdminCrearCitaPage />} />
           <Route path="/admin/medicos" element={<AdminMedicosPage />} />
           <Route path="/admin/medicos/:id" element={<AdminMedicoDetallePage />} />
+          <Route path="/admin/horarios" element={<AdminHorariosPage />} />
         </Route>
 
         {/* Fallback */}

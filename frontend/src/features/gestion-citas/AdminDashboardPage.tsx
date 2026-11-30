@@ -3,7 +3,7 @@ import { useAdminAuth } from '../auth/hooks/useAdminAuth'
 import { AdminNavbar } from '../../layout/AdminNavbar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Users, CalendarDays, UserPlus, Stethoscope } from 'lucide-react'
+import { Users, CalendarDays, CalendarClock, UserPlus, Stethoscope } from 'lucide-react'
 
 export function AdminDashboardPage() {
   const { adminUsuario } = useAdminAuth()
@@ -36,6 +36,13 @@ export function AdminDashboardPage() {
       descripcion: 'Médicos, sedes, especialidades y agenda con calendario',
       href: '/admin/medicos',
       accion: 'Gestionar',
+    },
+    {
+      icon: <CalendarClock className="size-6 text-primary" />,
+      titulo: 'Gestión de Horarios',
+      descripcion: 'Generar horarios desde las jornadas y registrar días no hábiles',
+      href: '/admin/horarios',
+      accion: 'Ir a Horarios',
     },
   ]
 
