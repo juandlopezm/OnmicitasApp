@@ -34,7 +34,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout(): void {
-    adminAuthService.adminLogout();
+    // La sesión local se borra en el acto; la revocación en el backend sigue en segundo plano
+    void adminAuthService.adminLogout();
     setAdminUsuario(null);
   }
 

@@ -29,12 +29,19 @@ plugins:
   #
   # 500 req/min por IP cubre escenarios legítimos donde múltiples usuarios
   # comparten la misma IP (NAT corporativo, proxy).
-  # El límite por login va en cada ruta (2000/min).
+  # Login: 5/min por IP en cada ruta. Registro: 10/min por IP.
   # El límite por usuario autenticado se aplica en la pre-function (60/min).
+  #
+  # La IP del cliente es la real (no la de Nginx) gracias a KONG_TRUSTED_IPS +
+  # KONG_REAL_IP_HEADER en docker-compose.yml.
+  #
+  # Pruebas de carga (Locust): subir temporalmente estos valores; no dejarlos
+  # altos en el repositorio.
   # ──────────────────────────────────────────────────────────────────────────
   - name: rate-limiting
     config:
-      minute: 2000
+      minute: 500
+      limit_by: ip
       policy: local
       error_message: "Demasiadas solicitudes. Intente en un minuto."
 
@@ -126,8 +133,8 @@ plugins:
             local user_id = tostring(payload.sub or "")
             local dict    = ngx.shared.omnicitas_rl
             if user_id ~= "" and dict then
-              local limit  = 2000 -- Límite alto para no interferir con el rate limiting global por IP cmabiar
-              local window = 2000   -- segundos
+              local limit  = 60   -- solicitudes por usuario por ventana
+              local window = 60   -- segundos
               local now    = ngx.time()
               local bucket = "u:" .. user_id .. ":" .. math.floor(now / window)
               -- incr(key, value, init, exptime): init=0, exptime=window+5s (margen)
@@ -156,7 +163,7 @@ services:
     url: http://auth-service:8001
     routes:
       # Rutas de login: rate limiting estricto por IP (5/min) para prevenir
-      # fuerza bruta. Se aplica ADEMÁS del global (100/min). Al ser más
+      # fuerza bruta. Se aplica ADEMÁS del global (500/min). Al ser más
       # restrictivo, el route-level tiene precedencia sobre el global
       # para estas rutas específicas.
       - name: auth-login
@@ -166,7 +173,7 @@ services:
         plugins:
           - name: rate-limiting
             config:
-              minute: 2000
+              minute: 5
               limit_by: ip
               policy: local
               error_message: "Demasiados intentos de login. Intente en 1 minuto."
@@ -175,6 +182,13 @@ services:
         paths: ["/api/auth/register"]
         methods: [POST]
         strip_path: false
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 10
+              limit_by: ip
+              policy: local
+              error_message: "Demasiados intentos de registro. Intente en 1 minuto."
 
       - name: auth-logout
         paths: ["/api/auth/logout"]
@@ -188,7 +202,7 @@ services:
         plugins:
           - name: rate-limiting
             config:
-              minute: 2000 # Límite estricto para login de admin por IP
+              minute: 5 # Límite estricto para login de admin por IP
               limit_by: ip
               policy: local
               error_message: "Demasiados intentos de login de administrador. Intente en 1 minuto."

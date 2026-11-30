@@ -35,7 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout(): void {
-    authService.logout();
+    // La sesión local se borra en el acto; la revocación en el backend sigue en segundo plano
+    void authService.logout();
     setUsuario(null);
   }
 

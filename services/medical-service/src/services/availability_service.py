@@ -2,10 +2,17 @@
 AvailabilityService — filters and returns available horario slots.
 """
 
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
+from src.config.settings import settings
 from src.repositories.horario_repository import HorarioRepository
+
+
+def hoy_local() -> date:
+    """Fecha actual en la zona horaria de negocio."""
+    return datetime.now(ZoneInfo(settings.TIMEZONE)).date()
 
 
 class AvailabilityService:
@@ -13,10 +20,10 @@ class AvailabilityService:
         self.repo = HorarioRepository(db)
 
     def get_disponibles(self, medico_id: int, fecha: date) -> list[dict]:
-        # Restricción: la fecha debe ser al menos el día de mañana (en hora local del servidor).
-        # Se usa date.today() para evitar que diferencias de zona horaria bloqueen
-        # al afiliado cuando intenta ver horarios de "mañana" en horas vespertinas.
-        hoy = datetime.now(timezone.utc).date()
+        # Restricción: la fecha debe ser al menos el día de mañana en la zona de
+        # negocio (America/Bogota). Con UTC, desde las 19:00 hora Colombia "hoy"
+        # ya era el día siguiente y se bloqueaban los horarios de mañana.
+        hoy = hoy_local()
         if fecha <= hoy:
             raise HTTPException(
                 status_code=422,

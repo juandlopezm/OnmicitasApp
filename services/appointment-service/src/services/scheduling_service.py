@@ -14,7 +14,8 @@ Only citas in an active state (ESTADOS_ACTIVOS) hold a horario; cancel and
 reschedule are rejected for any other state so a horario is never released twice.
 """
 
-from datetime import date, datetime, time, timezone, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
@@ -22,6 +23,7 @@ from fastapi import HTTPException
 from src.models.cita import Cita, ESTADOS_ACTIVOS, ESTADOS_VALIDOS
 from src.repositories.cita_repository import CitaRepository
 from src.clients import medical_client, user_client
+from src.config.settings import settings
 from src.services import event_publisher
 
 
@@ -42,6 +44,19 @@ def id_opcional(body: dict, campo: str) -> int | None:
         return int(valor)
     except (TypeError, ValueError):
         raise HTTPException(status_code=422, detail=f"El campo '{campo}' debe ser numérico")
+
+
+# Horarios y citas guardan fecha/hora LOCAL (sin zona): se interpretan en esta zona.
+ZONA_HORARIA = ZoneInfo(settings.TIMEZONE)
+ANTICIPACION_MINIMA = timedelta(hours=24)
+
+
+def ahora() -> datetime:
+    return datetime.now(ZONA_HORARIA)
+
+
+def inicio_cita(fecha: date, hora_inicio: time) -> datetime:
+    return datetime.combine(fecha, hora_inicio, tzinfo=ZONA_HORARIA)
 
 
 _MSG_HORARIO_TOMADO = "El horario seleccionado ya está asignado a otra cita"
@@ -122,9 +137,8 @@ class SchedulingService:
 
         # 24h advance check (skip for admin)
         if not admin:
-            fecha_cita = date.fromisoformat(horario["fecha"])
-            ahora = datetime.now(timezone.utc)
-            if datetime.combine(fecha_cita, datetime.min.time()).replace(tzinfo=timezone.utc) - ahora < timedelta(hours=24):
+            inicio = inicio_cita(date.fromisoformat(horario["fecha"]), _hora(horario["hora_inicio"]))
+            if inicio - ahora() < ANTICIPACION_MINIMA:
                 raise HTTPException(
                     status_code=422, detail="Las citas deben agendarse con al menos 24 horas de anticipación"
                 )
@@ -307,9 +321,7 @@ class SchedulingService:
         return cita
 
     def _validar_anticipacion(self, cita: Cita, accion: str) -> None:
-        ahora = datetime.now(timezone.utc)
-        fecha_cita = datetime.combine(cita.fecha, cita.hora_inicio).replace(tzinfo=timezone.utc)
-        if fecha_cita - ahora < timedelta(hours=24):
+        if inicio_cita(cita.fecha, cita.hora_inicio) - ahora() < ANTICIPACION_MINIMA:
             self.repo.rollback()
             raise HTTPException(
                 status_code=422,

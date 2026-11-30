@@ -58,7 +58,19 @@ export async function register(datos: RegisterData): Promise<AuthResult<Afiliado
   }
 }
 
-export function logout(): void {
+/**
+ * Cierra la sesión: borra la sesión local de inmediato y revoca el JWT en el
+ * backend (queda en la lista de revocados y Kong lo rechaza aunque no haya expirado).
+ * Si la revocación falla (sin red, token ya vencido), la sesión local igual se cierra.
+ */
+export async function logout(): Promise<void> {
+  const token = localStorage.getItem('token');
   localStorage.removeItem('token');
   localStorage.removeItem('usuario');
+  if (!token) return;
+  try {
+    await api.post('/api/auth/logout', {}, token);
+  } catch {
+    // best-effort: el token expira solo en JWT_EXPIRE_HOURS
+  }
 }

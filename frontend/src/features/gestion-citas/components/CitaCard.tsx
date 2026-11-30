@@ -34,7 +34,9 @@ const ESTADO_TEXTO: Record<Cita['estado'], string> = {
 
 function puedeModificar(cita: Cita): boolean {
   const ahora = new Date()
-  const fechaHoraCita = new Date(`${cita.fecha}T${cita.hora}`)
+  // La hora de la cita es hora de Colombia (UTC-5, sin horario de verano), igual
+  // que en el backend: así la regla de 24 h coincide aunque el navegador esté en otra zona.
+  const fechaHoraCita = new Date(`${cita.fecha}T${cita.hora}-05:00`)
   return fechaHoraCita.getTime() - ahora.getTime() > 24 * 60 * 60 * 1000
 }
 

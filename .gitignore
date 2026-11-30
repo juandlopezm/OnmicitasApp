@@ -42,3 +42,6 @@ Thumbs.db
 
 # ── Otros ─────────────────────────────────────────────────────────────────
 CLAUDE.md
+# ── Llaves JWT ─────────────────────────────────────────────────────────────
+# La privada se genera con scripts/generar_llaves.sh y nunca se sube.
+**/keys/private*.pem

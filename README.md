@@ -115,13 +115,16 @@ Configuración declarativa en `kong/kong.yml` (DB-less mode).
 | Plugin          | Config                                                                 |
 |-----------------|------------------------------------------------------------------------|
 | `cors`          | Origins `*`, métodos estándar + OPTIONS, headers Auth/Content-Type     |
-| `rate-limiting` | 100 req/min por IP (red de seguridad global)                           |
+| `rate-limiting` | 500 req/min por IP real del cliente (red de seguridad global)          |
 | `pre-function`  | Lua: valida JWT en auth-service, propaga `X-User-Id`/`X-User-Role`, rate-limit 60 req/min por usuario |
 
 ### Rate limiting por capa
 
-- **Global (IP):** 100 req/min — cubre NAT/proxy corporativo
+- **Global (IP):** 500 req/min — cubre NAT/proxy corporativo
 - **Login endpoints:** 5 req/min por IP (fuerza bruta)
+- **Registro:** 10 req/min por IP
+- **IP real:** Kong toma la IP del cliente del header `X-Real-IP` que fija Nginx (`KONG_TRUSTED_IPS` + `KONG_REAL_IP_HEADER`); sin esto todos los usuarios compartirían la IP del contenedor de Nginx
+- **Pruebas de carga:** subir los límites solo de forma temporal; en el repositorio quedan los valores de arriba
 - **Por usuario autenticado:** 60 req/min usando fixed-window en `ngx.shared.omnicitas_rl`
 
 ### Rutas públicas (sin validación JWT)
@@ -624,12 +627,10 @@ Links disponibles: **Página Principal** | **Afiliados** | **Citas** | **Médico
 
 ```bash
 # ── 1. Generar claves RS256 (solo una vez, antes del primer build) ─────────
-openssl genrsa -out services/auth-service/keys/private.pem 2048
-openssl rsa -in services/auth-service/keys/private.pem -pubout \
-    -out kong/keys/public.pem
-cp kong/keys/public.pem services/user-service/keys/public.pem
-cp kong/keys/public.pem services/appointment-service/keys/public.pem
-cp kong/keys/public.pem services/medical-service/keys/public.pem
+# La privada (services/auth-service/keys/private.pem) NO está en git: cada
+# entorno genera la suya. La pública se copia a los servicios y a Kong.
+sh scripts/generar_llaves.sh
+# Rotar (invalida todas las sesiones): sh scripts/generar_llaves.sh --force
 
 # ── 2. Configurar variables de entorno ────────────────────────────────────
 cp .env.example .env
@@ -1019,7 +1020,7 @@ OmniCitasApp/
 │
 └── services/
     ├── auth-service/
-    │   ├── keys/                private.pem + public.pem
+    │   ├── keys/                public.pem + private.pem (generada, fuera de git)
     │   └── src/
     │       ├── config/          settings.py, database.py
     │       ├── models/          admin_usuario.py, user_credential.py

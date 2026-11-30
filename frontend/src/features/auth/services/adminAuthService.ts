@@ -26,7 +26,15 @@ export async function adminLogin(credentials: AdminLoginCredentials): Promise<Au
   }
 }
 
-export function adminLogout(): void {
+/** Igual que logout() del afiliado: limpia la sesión local y revoca el JWT en el backend. */
+export async function adminLogout(): Promise<void> {
+  const token = localStorage.getItem('adminToken');
   localStorage.removeItem('adminToken');
   localStorage.removeItem('adminUsuario');
+  if (!token) return;
+  try {
+    await api.post('/api/admin/auth/logout', {}, token);
+  } catch {
+    // best-effort: el token expira solo en JWT_EXPIRE_HOURS
+  }
 }

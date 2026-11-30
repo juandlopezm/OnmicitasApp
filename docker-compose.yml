@@ -281,6 +281,13 @@ services:
       # 10m ≈ 80.000 contadores simultáneos de usuarios activos
       KONG_NGINX_HTTP_LUA_SHARED_DICT: "omnicitas_rl 10m"
       KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES: "resty.http,cjson.safe"
+      # IP real del cliente para el rate limiting por IP (si no, todos comparten
+      # la IP del contenedor de Nginx). Kong no publica puertos: solo Nginx y los
+      # servicios internos lo alcanzan. X-Real-IP lo fija Nginx con $remote_addr
+      # (sobrescribe lo que mande el cliente), a diferencia de X-Forwarded-For.
+      KONG_TRUSTED_IPS: "0.0.0.0/0,::/0"
+      KONG_REAL_IP_HEADER: X-Real-IP
+      KONG_REAL_IP_RECURSIVE: "off"
     depends_on:
       - auth-service
       - user-service
