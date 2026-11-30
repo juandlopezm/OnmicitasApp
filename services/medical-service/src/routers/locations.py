@@ -4,6 +4,7 @@ from src.config.database import get_db
 from src.models.sede import Sede
 from src.repositories.catalogo_repository import SedeRepository
 from src.routers._auth import require_admin
+from src.schemas import SedeActualizar, SedeCrear
 
 router = APIRouter(tags=["Sedes"])
 
@@ -22,29 +23,27 @@ def detalle(sede_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/api/admin/sedes", status_code=201)
-def crear(body: dict, _: dict = Depends(require_admin), db: Session = Depends(get_db)):
-    from datetime import time as dtime
-    data = {k: v for k, v in body.items() if hasattr(Sede, k)}
-    for field in ("hora_apertura", "hora_cierre"):
-        if field in data and data[field]:
-            data[field] = dtime.fromisoformat(data[field])
-    sede = Sede(**data)
+def crear(body: SedeCrear, _: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    # Solo los campos de SedeCrear (antes se copiaba cualquier atributo del modelo, incluido "id")
+    sede = Sede(**body.model_dump())
     return SedeRepository(db).save(sede).to_dict()
 
 
 @router.put("/api/admin/sedes/{sede_id}")
-def actualizar(sede_id: int, body: dict, _: dict = Depends(require_admin), db: Session = Depends(get_db)):
+def actualizar(sede_id: int, body: SedeActualizar, _: dict = Depends(require_admin), db: Session = Depends(get_db)):
     repo = SedeRepository(db)
     sede = repo.find_by_id(sede_id)
     if not sede:
         raise HTTPException(status_code=404, detail="Sede no encontrada")
-    for field in {"nombre", "ciudad", "direccion", "activa", "hora_apertura", "hora_cierre"}:
-        if field in body:
-            from datetime import time as dtime
-            if field in {"hora_apertura", "hora_cierre"} and body[field]:
-                setattr(sede, field, dtime.fromisoformat(body[field]))
-            else:
-                setattr(sede, field, body[field])
+    for campo, valor in body.model_dump(exclude_unset=True).items():
+        if campo in ("nombre", "activa") and valor is None:
+            continue  # columnas obligatorias: null no borra el valor
+        setattr(sede, campo, valor)  # hora_apertura/hora_cierre: "" o null → sin horario
+    if sede.hora_apertura and sede.hora_cierre and sede.hora_apertura >= sede.hora_cierre:
+        db.rollback()
+        raise HTTPException(
+            status_code=422, detail="La hora de apertura debe ser anterior a la hora de cierre"
+        )
     repo.commit()
     return sede.to_dict()
 

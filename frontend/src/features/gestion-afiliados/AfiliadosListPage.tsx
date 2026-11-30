@@ -4,7 +4,9 @@ import { AdminNavbar } from '../../layout/AdminNavbar'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
-import { getAfiliados } from './services/afiliadosService'
+import { Paginacion } from '@/components/ui/Paginacion'
+import { useDebounce } from '../../hooks/useDebounce'
+import { getAfiliadosPagina } from './services/afiliadosService'
 import type { Afiliado } from '../../types'
 import { UserPlus, Users } from 'lucide-react'
 
@@ -27,23 +29,36 @@ const TIPO_TEXTO: Record<Afiliado['tipo'], string> = {
   beneficiario: 'Beneficiario',
 }
 
+const LIMITE = 20
+
+interface Resultado {
+  clave: string          // consulta a la que corresponde (página + búsqueda)
+  afiliados: Afiliado[]
+  total: number
+  error?: string
+}
+
 export function AfiliadosListPage() {
-  const [afiliados, setAfiliados] = useState<Afiliado[]>([])
-  const [cargando, setCargando] = useState(true)
+  const [pagina, setPagina] = useState(1)
   const [busqueda, setBusqueda] = useState('')
+  const busquedaAplicada = useDebounce(busqueda.trim())
+  const [resultado, setResultado] = useState<Resultado | null>(null)
 
+  // La búsqueda y la paginación se resuelven en el servidor (antes se descargaban todos)
+  const clave = `${pagina}|${busquedaAplicada}`
   useEffect(() => {
-    getAfiliados().then(data => {
-      setAfiliados(data)
-      setCargando(false)
-    })
-  }, [])
+    let vigente = true  // descarta respuestas de consultas que ya no son la actual
+    getAfiliadosPagina({ pagina, limite: LIMITE, busqueda: busquedaAplicada })
+      .then(r => { if (vigente) setResultado({ clave, ...r }) })
+      .catch((e: Error) => {
+        if (vigente) setResultado({ clave, afiliados: [], total: 0, error: e.message })
+      })
+    return () => { vigente = false }
+  }, [clave, pagina, busquedaAplicada])
 
-  const afiliadosFiltrados = afiliados.filter(a =>
-    `${a.nombres} ${a.apellidos} ${a.numeroDocumento} ${a.correo}`
-      .toLowerCase()
-      .includes(busqueda.toLowerCase())
-  )
+  const cargando = resultado?.clave !== clave
+  const afiliadosFiltrados = resultado?.afiliados ?? []
+  const total = resultado?.total ?? 0
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -53,7 +68,9 @@ export function AfiliadosListPage() {
           <div>
             <h1 className="text-2xl font-bold">Afiliados</h1>
             <p className="text-muted-foreground text-sm mt-0.5">
-              {afiliados.length} afiliado{afiliados.length !== 1 ? 's' : ''} registrado{afiliados.length !== 1 ? 's' : ''}
+              {busquedaAplicada
+                ? `${total} resultado${total !== 1 ? 's' : ''}`
+                : `${total} afiliado${total !== 1 ? 's' : ''} registrado${total !== 1 ? 's' : ''}`}
             </p>
           </div>
           <Button asChild>
@@ -69,13 +86,19 @@ export function AfiliadosListPage() {
           <input
             type="text"
             value={busqueda}
-            onChange={e => setBusqueda(e.target.value)}
-            placeholder="Buscar por nombre, documento o correo..."
+            onChange={e => { setBusqueda(e.target.value); setPagina(1) }}
+            placeholder="Buscar por nombre o documento..."
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
-        {cargando ? (
+        {resultado?.error && (
+          <p className="mb-4 text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">
+            {resultado.error}
+          </p>
+        )}
+
+        {resultado === null ? (
           <p className="text-muted-foreground text-sm">Cargando afiliados...</p>
         ) : afiliadosFiltrados.length === 0 ? (
           <Card className="border-dashed">
@@ -99,7 +122,8 @@ export function AfiliadosListPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="rounded-lg border overflow-hidden bg-card">
+          <>
+          <div className={`rounded-lg border overflow-hidden bg-card transition-opacity ${cargando ? 'opacity-60' : ''}`}>
             <table className="w-full text-sm">
               <thead className="bg-muted/50 border-b">
                 <tr>
@@ -140,6 +164,8 @@ export function AfiliadosListPage() {
               </tbody>
             </table>
           </div>
+          <Paginacion pagina={pagina} limite={LIMITE} total={total} cargando={cargando} onCambiar={setPagina} />
+          </>
         )}
       </main>
     </div>

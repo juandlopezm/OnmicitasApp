@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from src.models.horario import Horario
 from src.models.dia_no_habil import DiaNoHabil
+from src.paginacion import paginar
 
 
 class HorarioRepository:
@@ -44,7 +45,22 @@ class HorarioRepository:
         desde: date | None = None,
         hasta: date | None = None,
         estado: str | None = None,
+        pagina: int | None = None,
+        limite: int | None = None,
     ) -> list[Horario]:
+        return self.buscar(medico_id, fecha, desde, hasta, estado, pagina, limite)[0]
+
+    def buscar(
+        self,
+        medico_id: int | None = None,
+        fecha: date | None = None,
+        desde: date | None = None,
+        hasta: date | None = None,
+        estado: str | None = None,
+        pagina: int | None = None,
+        limite: int | None = None,
+    ) -> tuple[list[Horario], int]:
+        """Filtros + paginación opcional. Devuelve (horarios, total)."""
         q = self.db.query(Horario)
         if medico_id:
             q = q.filter(Horario.medico_id == medico_id)
@@ -56,7 +72,7 @@ class HorarioRepository:
             q = q.filter(Horario.fecha <= hasta)
         if estado:
             q = q.filter(Horario.estado == estado)
-        return q.order_by(Horario.fecha, Horario.hora_inicio).all()
+        return paginar(q.order_by(Horario.fecha, Horario.hora_inicio, Horario.id), pagina, limite)
 
     def existe_solapado(self, medico_id: int, fecha: date, inicio: time, fin: time) -> bool:
         """True si el médico ya tiene un horario ese día que se cruza con [inicio, fin)."""

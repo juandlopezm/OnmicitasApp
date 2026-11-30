@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from src.config.database import get_db
 from src.services.token_service import verify_token
 from src.services.scheduling_service import SchedulingService
+from src.schemas import AgendarCita
 
 router = APIRouter(tags=["Agendamiento"])
 _bearer = HTTPBearer()
@@ -26,8 +27,8 @@ def require_afiliado(credentials: HTTPAuthorizationCredentials = Depends(_bearer
 
 @router.post("/api/citas", status_code=201)
 def agendar(
-    body: dict,
+    body: AgendarCita,
     payload: dict = Depends(require_afiliado),
     db: Session = Depends(get_db),
 ):
-    return SchedulingService(db).agendar(int(payload["sub"]), body)
+    return SchedulingService(db).agendar(int(payload["sub"]), body.model_dump(exclude_none=True))

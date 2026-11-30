@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from src.config.database import get_db
 from src.repositories.afiliado_repository import AfiliadoRepository
 from src.services.afiliado_service import AfiliadoService
+from src.schemas import PerfilActualizar
 from src.services.token_service import verify_token
 
 router = APIRouter(tags=["Perfil"])
@@ -36,8 +37,11 @@ def me(payload: dict = Depends(require_afiliado), db: Session = Depends(get_db))
 
 @router.put("/api/users/me")
 def actualizar_perfil(
-    body: dict,
+    body: PerfilActualizar,
     payload: dict = Depends(require_afiliado),
     db: Session = Depends(get_db),
 ):
-    return AfiliadoService(AfiliadoRepository(db)).actualizar(int(payload["sub"]), body)
+    # PerfilActualizar no incluye "estado": el afiliado no puede reactivarse a sí mismo
+    return AfiliadoService(AfiliadoRepository(db)).actualizar(
+        int(payload["sub"]), body.model_dump(exclude_unset=True)
+    )

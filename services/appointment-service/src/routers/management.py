@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from src.config.database import get_db
 from src.services.token_service import verify_token
 from src.services.scheduling_service import SchedulingService
+from src.schemas import Reagendar
 from src.repositories.cita_repository import CitaRepository
 
 router = APIRouter(tags=["Gestión de Citas"])
@@ -47,8 +48,8 @@ def cancelar(
 @router.put("/api/citas/{cita_id}/reagendar")
 def reagendar(
     cita_id: int,
-    body: dict,
+    body: Reagendar,
     payload: dict = Depends(require_afiliado),
     db: Session = Depends(get_db),
 ):
-    return SchedulingService(db).reagendar(cita_id, body, afiliado_id=int(payload["sub"]))
+    return SchedulingService(db).reagendar(cita_id, body.model_dump(), afiliado_id=int(payload["sub"]))

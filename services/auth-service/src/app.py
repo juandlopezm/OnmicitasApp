@@ -9,6 +9,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from src import errores_validacion
 from src.config.database import init_db, SessionLocal
 from src.routers.authentication import router as auth_router
 from src.routers.user_admin import router as user_admin_router
@@ -46,6 +47,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+errores_validacion.registrar(app)  # 422 con mensaje en español (no una lista)
 
 app.include_router(auth_router)
 app.include_router(user_admin_router)

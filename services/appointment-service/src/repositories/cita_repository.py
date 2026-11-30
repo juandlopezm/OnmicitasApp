@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 from src.models.cita import Cita, ESTADOS_ACTIVOS
+from src.paginacion import filtro_texto, paginar
 
 
 class CitaRepository:
@@ -39,6 +40,19 @@ class CitaRepository:
         desde=None,
         hasta=None,
     ) -> list[Cita]:
+        return self.buscar(estado=estado, medico_id=medico_id, desde=desde, hasta=hasta)[0]
+
+    def buscar(
+        self,
+        estado: str | None = None,
+        medico_id: int | None = None,
+        desde=None,
+        hasta=None,
+        texto: str | None = None,
+        pagina: int | None = None,
+        limite: int | None = None,
+    ) -> tuple[list[Cita], int]:
+        """Filtros + búsqueda por texto + paginación opcional. Devuelve (citas, total)."""
         q = self.db.query(Cita)
         if estado:
             q = q.filter(Cita.estado == estado)
@@ -48,7 +62,12 @@ class CitaRepository:
             q = q.filter(Cita.fecha >= desde)
         if hasta:
             q = q.filter(Cita.fecha <= hasta)
-        return q.order_by(Cita.fecha.desc(), Cita.hora_inicio).all()
+        # Mismos campos que buscaba la tabla del frontend
+        q = q.filter(*filtro_texto(texto, [
+            Cita.paciente_nombre, Cita.medico_nombre, Cita.especialidad_nombre, Cita.sede_nombre,
+        ]))
+        q = q.order_by(Cita.fecha.desc(), Cita.hora_inicio, Cita.id)
+        return paginar(q, pagina, limite)
 
     def existe_cita_activa_para_especialidad(
         self,

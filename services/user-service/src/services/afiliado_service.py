@@ -3,6 +3,7 @@ AfiliadoService — business logic for profile management.
 """
 
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from src.models.afiliado import Afiliado
 from src.repositories.afiliado_repository import AfiliadoRepository
 
@@ -42,7 +43,14 @@ class AfiliadoService:
                 raise HTTPException(status_code=404, detail="Cotizante no encontrado")
 
         afiliado = Afiliado(**{k: v for k, v in data.items() if hasattr(Afiliado, k)})
-        return self.repo.save(afiliado).to_dict()
+        try:
+            return self.repo.save(afiliado).to_dict()
+        except IntegrityError:
+            # numero_documento es único sin importar el tipo (p. ej. CC y TI con el mismo número)
+            self.repo.db.rollback()
+            raise HTTPException(
+                status_code=409, detail="Ya existe un afiliado con ese número de documento"
+            )
 
     def actualizar(self, afiliado_id: int, data: dict) -> dict:
         afiliado = self.repo.find_by_id(afiliado_id)
@@ -55,6 +63,8 @@ class AfiliadoService:
         }
         for field in allowed:
             if field in data:
+                if field in ("nombres", "apellidos", "estado") and data[field] is None:
+                    continue  # columnas obligatorias: null no borra el valor
                 setattr(afiliado, field, data[field])
 
         self.repo.commit()

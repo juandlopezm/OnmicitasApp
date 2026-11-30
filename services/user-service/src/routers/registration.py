@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from src.config.database import get_db
 from src.repositories.afiliado_repository import AfiliadoRepository
 from src.services.afiliado_service import AfiliadoService
+from src.schemas import AfiliadoCrear
 from src.services.token_service import verify_token
 
 router = APIRouter(tags=["Admin — Registro"])
@@ -30,11 +31,11 @@ def require_admin(credentials: HTTPAuthorizationCredentials = Depends(_bearer)) 
 
 @router.post("/api/admin/afiliados", status_code=201)
 def crear(
-    body: dict,
+    body: AfiliadoCrear,
     _: dict = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return AfiliadoService(AfiliadoRepository(db)).crear(body)
+    return AfiliadoService(AfiliadoRepository(db)).crear(body.model_dump())
 
 
 @router.delete("/api/admin/afiliados/{afiliado_id}")

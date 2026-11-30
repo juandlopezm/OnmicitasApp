@@ -159,6 +159,20 @@ export async function getAllCitas(): Promise<Cita[]> {
   return data.map(mapCita);
 }
 
+/** Página de citas (admin) con búsqueda y filtro de estado resueltos en el servidor. */
+export async function getCitasPagina(filtros: {
+  pagina: number;
+  limite: number;
+  busqueda?: string;
+  estado?: Cita['estado'] | '';
+}): Promise<{ citas: Cita[]; total: number }> {
+  const qs = new URLSearchParams({ pagina: String(filtros.pagina), limite: String(filtros.limite) });
+  if (filtros.busqueda?.trim()) qs.set('q', filtros.busqueda.trim());
+  if (filtros.estado) qs.set('estado', filtros.estado);
+  const { datos, total } = await api.getPagina<BackendCita>(`/api/admin/citas?${qs.toString()}`);
+  return { citas: datos.map(mapCita), total };
+}
+
 export async function cancelarCita(citaId: string): Promise<{ ok: boolean; error?: string }> {
   try {
     await api.delete(`/api/citas/${citaId}/cancelar`);

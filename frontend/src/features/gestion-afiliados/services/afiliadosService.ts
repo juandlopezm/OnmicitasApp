@@ -39,9 +39,22 @@ function mapAfiliado(a: BackendAfiliado): Afiliado {
   };
 }
 
+/** Lista completa (la usan los selectores de cotizante y de paciente). */
 export async function getAfiliados(): Promise<Afiliado[]> {
   const data = await api.get<BackendAfiliado[]>('/api/admin/afiliados');
   return data.map(mapAfiliado);
+}
+
+/** Página de afiliados con búsqueda (nombre, apellido o documento) resuelta en el servidor. */
+export async function getAfiliadosPagina(filtros: {
+  pagina: number;
+  limite: number;
+  busqueda?: string;
+}): Promise<{ afiliados: Afiliado[]; total: number }> {
+  const qs = new URLSearchParams({ pagina: String(filtros.pagina), limite: String(filtros.limite) });
+  if (filtros.busqueda?.trim()) qs.set('q', filtros.busqueda.trim());
+  const { datos, total } = await api.getPagina<BackendAfiliado>(`/api/admin/afiliados?${qs.toString()}`);
+  return { afiliados: datos.map(mapAfiliado), total };
 }
 
 export async function getAfiliadoById(id: string): Promise<Afiliado | null> {

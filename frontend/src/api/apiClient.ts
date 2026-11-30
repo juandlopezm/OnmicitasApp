@@ -94,6 +94,24 @@ export class ApiError extends Error {
   get isRateLimited(): boolean { return this.status === 429; }
 }
 
+/**
+ * Texto del error que devolvió el servidor. Los servicios responden "detail" como
+ * texto; si llegara la lista por defecto de FastAPI ([{msg, loc, ...}]), se unen
+ * sus mensajes para no mostrar "[object Object]".
+ */
+function detalleServidor(data: unknown): string | undefined {
+  const cuerpo = data as { detail?: unknown; message?: unknown; error?: unknown } | null;
+  const valor = cuerpo?.detail ?? cuerpo?.message ?? cuerpo?.error;
+  if (typeof valor === "string") return valor;
+  if (Array.isArray(valor)) {
+    const mensajes = valor
+      .map(e => (typeof e === "object" && e && "msg" in e ? String((e as { msg: unknown }).msg) : String(e)))
+      .filter(Boolean);
+    return mensajes.length ? mensajes.join("; ") : undefined;
+  }
+  return undefined;
+}
+
 function buildApiError(status: number, serverDetail?: string): ApiError {
   const entry = HTTP_ERRORS[status] ?? FALLBACK_ERROR;
   // 4xx: preferir el detail del servidor (más específico para el usuario).
@@ -134,6 +152,14 @@ function manejarNoAutorizado(path: string, status: number, tipo: TipoSesion | nu
 // ── Conector HTTP/REST ────────────────────────────────────────────────────────
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return (await requestConHeaders<T>(path, options)).data;
+}
+
+/** Igual que request(), pero también devuelve los headers de la respuesta. */
+async function requestConHeaders<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<{ data: T; headers: Headers }> {
   const { method = "GET", body, token } = options;
 
   // Token explícito (p. ej. logout) → no se asocia a ninguna sesión guardada
@@ -168,15 +194,28 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   if (!res.ok) {
     manejarNoAutorizado(path, res.status, guardado.tipo);
-    throw buildApiError(res.status, data?.detail ?? data?.message ?? data?.error);
+    throw buildApiError(res.status, detalleServidor(data));
   }
 
-  return data as T;
+  return { data: data as T, headers: res.headers };
+}
+
+/** Una página de resultados y el total (header X-Total-Count de las listas paginadas). */
+export interface Pagina<T> {
+  datos: T[];
+  total: number;
 }
 
 export const api = {
   get: <T>(path: string, token?: string | null) =>
     request<T>(path, { method: "GET", token }),
+
+  /** GET de una lista paginada: lee el total del header X-Total-Count. */
+  getPagina: async <T>(path: string): Promise<Pagina<T>> => {
+    const { data, headers } = await requestConHeaders<T[]>(path, { method: "GET" });
+    const total = Number(headers.get("X-Total-Count"));
+    return { datos: data, total: Number.isFinite(total) && headers.has("X-Total-Count") ? total : data.length };
+  },
 
   post: <T>(path: string, body: unknown, token?: string | null) =>
     request<T>(path, { method: "POST", body, token }),
@@ -235,7 +274,7 @@ export async function graphqlRequest<T>(
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     manejarNoAutorizado("/graphql", res.status, guardado.tipo);
-    throw buildApiError(res.status, data?.detail ?? data?.message);
+    throw buildApiError(res.status, detalleServidor(data));
   }
 
   const json: GraphQLResponse<T> = await res.json();

@@ -1,11 +1,13 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AdminNavbar } from '../../layout/AdminNavbar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectItem } from '@/components/ui/select'
-import { getAllCitas, cambiarEstadoCita } from './services/citasService'
+import { Paginacion } from '@/components/ui/Paginacion'
+import { useDebounce } from '../../hooks/useDebounce'
+import { getCitasPagina, cambiarEstadoCita } from './services/citasService'
 import { formatearFecha, formatearHora } from '../../utils/dateUtils'
 import type { Cita } from '../../types'
 import { CalendarDays, CalendarPlus, AlertTriangle, X, Globe, MessageCircle, Smartphone, Phone, ShieldCheck } from 'lucide-react'
@@ -55,23 +57,46 @@ interface ConfirmandoCambio {
   nuevoEstado: Cita['estado']
 }
 
+const LIMITE = 20
+
+interface Resultado {
+  clave: string   // consulta a la que corresponde (página + búsqueda + estado)
+  citas: Cita[]
+  total: number
+  error?: string
+}
+
 export function AdminCitasPage() {
-  const [citas, setCitas] = useState<Cita[]>([])
-  const [cargando, setCargando] = useState(true)
+  const [pagina, setPagina] = useState(1)
   const [busqueda, setBusqueda] = useState('')
   const [filtroEstado, setFiltroEstado] = useState<Cita['estado'] | ''>('')
+  const busquedaAplicada = useDebounce(busqueda.trim())
+  const [resultado, setResultado] = useState<Resultado | null>(null)
   const [cambiando, setCambiando] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [confirmando, setConfirmando] = useState<ConfirmandoCambio | null>(null)
 
-  const cargarCitas = useCallback(() => {
-    getAllCitas().then(data => {
-      setCitas(data)
-      setCargando(false)
-    })
-  }, [])
+  // Búsqueda, filtro de estado y paginación se resuelven en el servidor
+  // (antes se descargaban todas las citas y se filtraban en el navegador)
+  const clave = `${pagina}|${filtroEstado}|${busquedaAplicada}`
+  useEffect(() => {
+    let vigente = true  // descarta respuestas de consultas que ya no son la actual
+    getCitasPagina({ pagina, limite: LIMITE, busqueda: busquedaAplicada, estado: filtroEstado })
+      .then(r => { if (vigente) setResultado({ clave, ...r }) })
+      .catch((e: Error) => {
+        if (vigente) setResultado({ clave, citas: [], total: 0, error: e.message })
+      })
+    return () => { vigente = false }
+  }, [clave, pagina, busquedaAplicada, filtroEstado])
 
-  useEffect(() => { cargarCitas() }, [cargarCitas])
+  const cargando = resultado?.clave !== clave
+  const citasFiltradas = resultado?.citas ?? []
+  const total = resultado?.total ?? 0
+
+  function cambiarEstadoFiltro(estado: Cita['estado'] | '') {
+    setFiltroEstado(estado)
+    setPagina(1)
+  }
 
   function solicitarCambioEstado(citaId: string, nuevoEstado: Cita['estado']) {
     // Si el nuevo estado es "cancelada" pedimos confirmación
@@ -89,20 +114,14 @@ export function AdminCitasPage() {
     const resultado = await cambiarEstadoCita(citaId, nuevoEstado)
     setCambiando(null)
     if (resultado.ok) {
-      setCitas(prev => prev.map(c => c.id === citaId ? { ...c, estado: nuevoEstado } : c))
+      setResultado(prev => prev && {
+        ...prev,
+        citas: prev.citas.map(c => c.id === citaId ? { ...c, estado: nuevoEstado } : c),
+      })
     } else {
       setError(resultado.error ?? 'Error al actualizar el estado.')
     }
   }
-
-  const citasFiltradas = citas.filter(c => {
-    const matchBusqueda = busqueda
-      ? `${c.medicoNombre} ${c.especialidadNombre} ${c.sedeNombre} ${c.pacienteNombre ?? ''}`
-          .toLowerCase().includes(busqueda.toLowerCase())
-      : true
-    const matchEstado = filtroEstado ? c.estado === filtroEstado : true
-    return matchBusqueda && matchEstado
-  })
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -112,7 +131,9 @@ export function AdminCitasPage() {
           <div>
             <h1 className="text-2xl font-bold">Gestión de Citas</h1>
             <p className="text-muted-foreground text-sm mt-0.5">
-              {citas.length} cita{citas.length !== 1 ? 's' : ''} en el sistema
+              {busquedaAplicada || filtroEstado
+                ? `${total} resultado${total !== 1 ? 's' : ''}`
+                : `${total} cita${total !== 1 ? 's' : ''} en el sistema`}
             </p>
           </div>
           <Button asChild>
@@ -162,14 +183,14 @@ export function AdminCitasPage() {
           <input
             type="text"
             value={busqueda}
-            onChange={e => setBusqueda(e.target.value)}
+            onChange={e => { setBusqueda(e.target.value); setPagina(1) }}
             placeholder="Buscar por médico, especialidad, sede o paciente..."
             className="flex-1 min-w-48 rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <div className="w-44">
             <Select
               value={filtroEstado}
-              onChange={e => setFiltroEstado(e.target.value as Cita['estado'] | '')}
+              onChange={e => cambiarEstadoFiltro(e.target.value as Cita['estado'] | '')}
               placeholder="Todos los estados"
             >
               {ESTADOS_OPCIONES.map(est => (
@@ -179,7 +200,7 @@ export function AdminCitasPage() {
           </div>
           {filtroEstado && (
             <button
-              onClick={() => setFiltroEstado('')}
+              onClick={() => cambiarEstadoFiltro('')}
               className="text-xs text-muted-foreground hover:text-foreground underline self-center"
             >
               Limpiar filtro
@@ -187,11 +208,11 @@ export function AdminCitasPage() {
           )}
         </div>
 
-        {error && (
-          <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2 mb-4">{error}</p>
+        {(error || resultado?.error) && (
+          <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2 mb-4">{error || resultado?.error}</p>
         )}
 
-        {cargando ? (
+        {resultado === null ? (
           <p className="text-muted-foreground text-sm">Cargando citas...</p>
         ) : citasFiltradas.length === 0 ? (
           <Card className="border-dashed">
@@ -203,7 +224,8 @@ export function AdminCitasPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="rounded-lg border overflow-hidden bg-card">
+          <>
+          <div className={`rounded-lg border overflow-hidden bg-card transition-opacity ${cargando ? 'opacity-60' : ''}`}>
             <table className="w-full text-sm">
               <thead className="bg-muted/50 border-b">
                 <tr>
@@ -270,6 +292,8 @@ export function AdminCitasPage() {
               </tbody>
             </table>
           </div>
+          <Paginacion pagina={pagina} limite={LIMITE} total={total} cargando={cargando} onCambiar={setPagina} />
+          </>
         )}
       </main>
     </div>

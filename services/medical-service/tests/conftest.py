@@ -24,6 +24,15 @@ from src.models.sede import Sede
 ADMIN = {"sub": "1", "role": "admin"}
 
 
+def _proximo_lunes():
+    from datetime import date, timedelta
+    hoy = date.today()
+    return hoy + timedelta(days=(7 - hoy.weekday()) or 7)
+
+
+LUNES_ISO = _proximo_lunes().isoformat()  # la jornada del fixture "medico" es los lunes
+
+
 @pytest.fixture
 def engine():
     eng = create_engine(

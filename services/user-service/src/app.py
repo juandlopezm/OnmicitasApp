@@ -7,6 +7,7 @@ Credentials (password_hash) live in auth-service.
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from src import errores_validacion
 from src.config.database import init_db
 from src.routers.registration import router as registration_router
 from src.routers.search import router as search_router
@@ -26,6 +27,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+errores_validacion.registrar(app)  # 422 con mensaje en español (no una lista)
 
 app.include_router(registration_router)
 app.include_router(search_router)

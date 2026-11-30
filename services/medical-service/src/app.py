@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from strawberry.fastapi import GraphQLRouter
 
+from src import errores_validacion
 from src.config.database import init_db
 from src.graphql.schema import schema
 from src.routers.doctors import router as doctors_router
@@ -32,6 +33,8 @@ app = FastAPI(
 )
 
 # REST routers
+errores_validacion.registrar(app)  # 422 con mensaje en español (no una lista)
+
 app.include_router(doctors_router)
 app.include_router(specialties_router)
 app.include_router(locations_router)

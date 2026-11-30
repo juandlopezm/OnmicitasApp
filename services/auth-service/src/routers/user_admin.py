@@ -5,10 +5,12 @@ User Admin Router — CRUD of user credentials (admin only).
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.config.database import get_db
 from src.repositories.credential_repository import CredentialRepository
+from src.schemas import CredencialActualizar
 from src.services.token_service import verify_token
 
 router = APIRouter(tags=["User Admin"])
@@ -35,7 +37,7 @@ def listar(_: dict = Depends(require_admin), db: Session = Depends(get_db)):
 @router.put("/api/admin/users/{cred_id}")
 def actualizar(
     cred_id: int,
-    body: dict,
+    body: CredencialActualizar,
     _: dict = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
@@ -43,9 +45,13 @@ def actualizar(
     cred = repo.find_by_id(cred_id)
     if not cred:
         raise HTTPException(status_code=404, detail="Credencial no encontrada")
-    allowed = {"activo", "correo"}
-    for field in allowed:
-        if field in body:
-            setattr(cred, field, body[field])
-    repo.commit()
+    for campo, valor in body.model_dump(exclude_unset=True).items():
+        if campo == "activo" and valor is None:
+            continue  # columna obligatoria: null no borra el valor
+        setattr(cred, campo, valor)
+    try:
+        repo.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="El correo ya está registrado")
     return cred.to_dict()

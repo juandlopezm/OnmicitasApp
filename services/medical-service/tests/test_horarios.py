@@ -4,16 +4,30 @@ from datetime import date, time, timedelta
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from src.config.database import crear_indice_unico_seguro
 from src.models.horario import Horario
 from src.models.jornada_medico import JornadaMedico
-from src.routers.availability import crear_horario, generar
-from src.routers.doctors import agregar_jornada
+from src.routers import availability, doctors
 from src.routers.internal import liberar, ocupar
+from src.schemas import GenerarHorarios, HorarioCrear, JornadaCrear
 from tests.conftest import ADMIN
+
+
+# Los routers reciben modelos Pydantic; estos envoltorios aceptan dicts como el JSON del frontend
+def generar(body: dict, admin, db):
+    return availability.generar(GenerarHorarios(**body), admin, db)
+
+
+def crear_horario(body: dict, admin, db):
+    return availability.crear_horario(HorarioCrear(**body), admin, db)
+
+
+def agregar_jornada(medico_id: int, body: dict, admin, db):
+    return doctors.agregar_jornada(medico_id, JornadaCrear(**body), admin, db)
 
 
 def _proximo_lunes() -> date:
@@ -116,9 +130,8 @@ def test_generar_valida_rango(db, medico, desde, hasta):
 
 @pytest.mark.parametrize("body", [{}, {"medico_id": 1, "desde": "ayer", "hasta": "2026-01-01"}])
 def test_generar_valida_body(db, medico, body):
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ValidationError):  # FastAPI lo responde como 422
         generar(body, ADMIN, db)
-    assert exc.value.status_code == 422
 
 
 def test_jornada_legacy_con_duracion_cero_no_cuelga(db, medico):
@@ -175,9 +188,8 @@ def test_crear_horario_que_se_cruza_da_409(db, medico):
     {"fecha": None},
 ])
 def test_crear_horario_valida_datos(db, medico, extra):
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ValidationError):  # FastAPI lo responde como 422
         crear_horario(_body_horario(medico, **extra), ADMIN, db)
-    assert exc.value.status_code == 422
 
 
 def test_crear_horario_bloqueado(db, medico):
@@ -224,6 +236,5 @@ def test_agregar_jornada_contigua_es_valida(db, medico):
     {"sede_id": None},
 ])
 def test_agregar_jornada_valida_datos(db, medico, extra):
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ValidationError):  # FastAPI lo responde como 422
         agregar_jornada(medico.id, _body_jornada(medico, **extra), ADMIN, db)
-    assert exc.value.status_code == 422

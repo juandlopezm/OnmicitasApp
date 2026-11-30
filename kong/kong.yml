@@ -22,6 +22,9 @@ plugins:
         - Authorization
         - Content-Type
         - X-Required-Role
+      # Total de resultados de las listas paginadas (citas, afiliados, horarios)
+      exposed_headers:
+        - X-Total-Count
       credentials: true
       max_age: 3600
 
