@@ -8,10 +8,13 @@ Request bodies of user-service.
 """
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, BeforeValidator, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
+
+from src.config.settings import settings
 
 
 def _rechazar_bool(valor):
@@ -28,6 +31,16 @@ def _vacio_a_none(valor):
 Id = Annotated[int, BeforeValidator(_rechazar_bool), Field(gt=0)]
 Texto100 = Annotated[str, Field(min_length=1, max_length=100)]
 FechaOpcional = Annotated[date | None, BeforeValidator(_vacio_a_none)]
+
+
+def _no_futura(valor: date | None) -> date | None:
+    # "Hoy" en hora de Colombia, como el resto del backend
+    if valor is not None and valor > datetime.now(ZoneInfo(settings.TIMEZONE)).date():
+        raise ValueError("no puede ser una fecha futura")
+    return valor
+
+
+FechaNacimiento = Annotated[FechaOpcional, AfterValidator(_no_futura)]
 Genero = Annotated[Literal["M", "F", "O"] | None, BeforeValidator(_vacio_a_none)]
 
 
@@ -64,7 +77,7 @@ class _DatosPersonales(BaseModel):
     nombres: Texto100 | None = None
     apellidos: Texto100 | None = None
     genero: Genero = None
-    fecha_nacimiento: FechaOpcional = None
+    fecha_nacimiento: FechaNacimiento = None
     telefono: _opcional(20) = None
     correo: Correo = None
     departamento: _opcional(60) = None
@@ -87,7 +100,7 @@ class AfiliadoCrear(BaseModel):
     nombres: Texto100
     apellidos: Texto100
     genero: Genero = None
-    fecha_nacimiento: FechaOpcional = None
+    fecha_nacimiento: FechaNacimiento = None
     telefono: _opcional(20) = None
     correo: Correo = None
     departamento: _opcional(60) = None

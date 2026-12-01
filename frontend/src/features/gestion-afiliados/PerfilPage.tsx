@@ -5,6 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { getMiPerfil, actualizarMiPerfil } from './services/afiliadosService'
+import { validarFechaNacimiento } from '../../utils/validators'
+import { fechaEnColombia } from '../../utils/dateUtils'
 import type { Afiliado } from '../../types'
 import {
   User, Shield, Pencil, X, Check, Loader2,
@@ -131,6 +133,11 @@ export function PerfilPage() {
   }
 
   async function handleGuardar() {
+    const errFecha = validarFechaNacimiento(form.fechaNacimiento)
+    if (errFecha) {
+      setError(errFecha)
+      return
+    }
     setGuardando(true)
     setError(null)
     const resultado = await actualizarMiPerfil(form)
@@ -299,6 +306,7 @@ export function PerfilPage() {
                 <Field label="Fecha de nacimiento">
                   <input
                     type="date"
+                    max={fechaEnColombia(new Date())}
                     className={inputCls}
                     value={form.fechaNacimiento}
                     onChange={e => set('fechaNacimiento', e.target.value)}
