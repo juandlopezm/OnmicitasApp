@@ -20,7 +20,9 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 def init_db():
     from src.models.cita import INDICES_UNICOS
     from src.models.evento_pendiente import EventoPendiente  # noqa: F401  (tabla outbox)
+    from src.models.lista_espera import TAREA_ASIGNADOR, TareaControl  # lista de espera (ADR-0002)
     Base.metadata.create_all(bind=engine)
+    registrar_tarea(engine, TareaControl, TAREA_ASIGNADOR)
     agregadas = agregar_columnas_nuevas(engine)
     completar_cancelada_en(engine)
     if "citas.reagendamientos" in agregadas:
@@ -53,6 +55,17 @@ def agregar_columnas_nuevas(engine) -> list[str]:
                 conn.execute(text(f"ALTER TABLE {tabla} ADD COLUMN {si_no_existe}{columna} {tipo}"))
             agregadas.append(f"{tabla}.{columna}")
     return agregadas
+
+
+def registrar_tarea(engine, modelo, nombre: str) -> None:
+    """Crea la fila de control de una tarea de réplica única si no existe (idempotente)."""
+    with sessionmaker(bind=engine)() as db:
+        if db.get(modelo, nombre) is None:
+            db.add(modelo(nombre=nombre))
+            try:
+                db.commit()
+            except Exception:  # otra réplica la creó al mismo tiempo
+                db.rollback()
 
 
 def completar_cancelada_en(engine) -> int:

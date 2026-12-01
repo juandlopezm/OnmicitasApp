@@ -55,5 +55,26 @@ class Settings:
     # Latido para que Nginx/Kong (timeout 60 s) no cierren la conexión inactiva
     DASHBOARD_SSE_LATIDO_S: float = _numero("DASHBOARD_SSE_LATIDO_S", 15, minimo=1)
 
+    # ── Lista de espera (ADR-0002) ─────────────────────────────────────────────
+    # Cada cuánto busca cupos libres para ofrecer (una sola réplica a la vez)
+    LISTA_ESPERA_INTERVALO_S: float = _numero("LISTA_ESPERA_INTERVALO_S", 60, minimo=5)
+    # A cuántos pacientes se ofrece cada cupo a la vez (1 = de a uno)
+    LISTA_ESPERA_OFERTAS_SIMULTANEAS: int = int(_numero("LISTA_ESPERA_OFERTAS_SIMULTANEAS", 3, minimo=1))
+    # Cuánto dura una oferta
+    LISTA_ESPERA_MINUTOS_OFERTA: float = _numero("LISTA_ESPERA_MINUTOS_OFERTA", 30, minimo=1)
+    # No se ofrecen cupos que empiezan antes de esto (salta CITAS_ANTICIPACION_HORAS)
+    LISTA_ESPERA_ANTICIPACION_MIN_HORAS: float = _numero("LISTA_ESPERA_ANTICIPACION_MIN_HORAS", 2, minimo=0.5)
+    # Hasta cuántos días adelante puede pedir el rango
+    LISTA_ESPERA_DIAS_MAXIMOS: int = int(_numero("LISTA_ESPERA_DIAS_MAXIMOS", 60, minimo=1))
+    # Base del enlace de la oferta (lo que abre el paciente desde el correo / WhatsApp)
+    APP_PUBLIC_URL: str = os.environ.get("APP_PUBLIC_URL", "https://localhost").rstrip("/")
+
 
 settings = Settings()
+
+# Una oferta debe vencer antes de que empiece la cita que ofrece
+if settings.LISTA_ESPERA_MINUTOS_OFERTA >= settings.LISTA_ESPERA_ANTICIPACION_MIN_HORAS * 60:
+    raise RuntimeError(
+        "LISTA_ESPERA_MINUTOS_OFERTA debe ser menor que LISTA_ESPERA_ANTICIPACION_MIN_HORAS × 60: "
+        "si no, una oferta podría seguir abierta cuando la cita ya empezó"
+    )

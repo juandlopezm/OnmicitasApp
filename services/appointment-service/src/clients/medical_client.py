@@ -59,6 +59,23 @@ def _get_sede_raw(sede_id: int) -> dict:
     return r.json()
 
 
+@MEDICAL_SERVICE_CB
+def _get_especialidad_raw(especialidad_id: int) -> dict:
+    r = httpx.get(
+        f"{settings.MEDICAL_SERVICE_URL}/api/especialidades/{especialidad_id}",
+        timeout=5.0,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
+@MEDICAL_SERVICE_CB
+def _get_disponibilidad_raw(params: dict) -> list[dict]:
+    r = httpx.get(f"{settings.MEDICAL_SERVICE_URL}/internal/disponibilidad", params=params, timeout=10.0)
+    r.raise_for_status()
+    return r.json()
+
+
 def ocupar_horario(horario_id: int) -> tuple[dict | None, str | None]:
     try:
         return _ocupar_raw(horario_id), None
@@ -105,6 +122,39 @@ def get_sede(sede_id: int) -> dict | None:
     """Datos de la sede. None si no se pudo obtener."""
     try:
         return _get_sede_raw(sede_id)
+    except pybreaker.CircuitBreakerError:
+        return None
+    except (httpx.RequestError, httpx.HTTPStatusError):
+        return None
+
+
+def get_especialidad(especialidad_id: int) -> dict | None:
+    """Datos de la especialidad. None si no existe o no se pudo obtener."""
+    try:
+        return _get_especialidad_raw(especialidad_id)
+    except pybreaker.CircuitBreakerError:
+        return None
+    except (httpx.RequestError, httpx.HTTPStatusError):
+        return None
+
+
+def get_disponibilidad(especialidad_id: int, desde, hasta, desde_momento,
+                       medico_id: int | None = None, sede_id: int | None = None) -> list[dict] | None:
+    """
+    Horarios libres de una especialidad (lista de espera, ADR-0002), del más
+    próximo al más lejano. `desde_momento` es hora local sin zona.
+    None = medical-service no respondió (el asignador lo reintenta en la próxima vuelta).
+    """
+    params = {
+        "especialidad_id": especialidad_id, "desde": str(desde), "hasta": str(hasta),
+        "desde_momento": desde_momento.replace(tzinfo=None).isoformat(timespec="seconds"),
+    }
+    if medico_id is not None:
+        params["medico_id"] = medico_id
+    if sede_id is not None:
+        params["sede_id"] = sede_id
+    try:
+        return _get_disponibilidad_raw(params)
     except pybreaker.CircuitBreakerError:
         return None
     except (httpx.RequestError, httpx.HTTPStatusError):

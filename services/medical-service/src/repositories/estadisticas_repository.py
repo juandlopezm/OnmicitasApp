@@ -5,12 +5,13 @@ base y nada depende del motor (PostgreSQL en producción, SQLite en pruebas).
 
 from datetime import date, datetime
 
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, case, func
 from sqlalchemy.orm import Session
 
 from src.models.especialidad import Especialidad
 from src.models.horario import Horario
 from src.models.medico import Medico
+from src.repositories.condiciones_horario import empieza_antes_de, empieza_desde
 
 
 def _cuenta_si(condicion):
@@ -20,21 +21,6 @@ def _cuenta_si(condicion):
 DISPONIBLES = _cuenta_si(Horario.estado == "disponible")
 OCUPADOS = _cuenta_si(Horario.estado == "ocupado")
 BLOQUEADOS = _cuenta_si(Horario.estado == "bloqueado")
-
-
-def empieza_antes_de(momento: datetime):
-    """Horario cuyo inicio (fecha + hora local) es anterior a `momento` (hora local)."""
-    return or_(
-        Horario.fecha < momento.date(),
-        and_(Horario.fecha == momento.date(), Horario.hora_inicio < momento.time()),
-    )
-
-
-def empieza_desde(momento: datetime):
-    return or_(
-        Horario.fecha > momento.date(),
-        and_(Horario.fecha == momento.date(), Horario.hora_inicio >= momento.time()),
-    )
 
 
 class EstadisticasAgendaRepository:

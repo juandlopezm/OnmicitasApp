@@ -53,7 +53,27 @@ def texto_notificacion(tipo: str, cita: dict) -> str:
         # Sin "mañana": si el servicio estuvo caído o la cita se reagendó, puede salir el mismo día
         return (f"Recordatorio: {paciente} tiene cita el {cuando} con {medico}{lugar}. "
                 "Si no puede asistir, cancélela en OmniCitas para liberar el turno.")
+    if tipo == "cita.cupo_ofrecido":
+        # Lista de espera (ADR-0002): oferta con enlace de un solo uso
+        especialidad = cita.get("especialidad_nombre") or "su especialidad"
+        medico = cita.get("medico_nombre")
+        sede = cita.get("sede_nombre")
+        con = f" con {medico}" if medico else ""
+        lugar = f" en {sede}" if sede else ""
+        vence = cita.get("oferta_vence_hora")
+        plazo = f" antes de las {vence}" if vence else ""
+        enlace = cita.get("oferta_url") or ""
+        return (f"Se liberó un cupo de {especialidad} para {paciente}: el {cuando}{con}{lugar}. "
+                f"Tómalo{plazo} en {enlace} (sujeto a disponibilidad: lo obtiene quien confirme primero). "
+                "Si no lo necesitas, ignora este mensaje.")
     raise MensajeInvalido(f"Tipo de evento desconocido: {tipo!r}")
+
+
+def enlace_seguro(url) -> str | None:
+    """Solo enlaces http(s): un "javascript:" u otro esquema nunca llega al HTML."""
+    if isinstance(url, str) and url.startswith(("https://", "http://")):
+        return url
+    return None
 
 
 ASUNTOS = {
@@ -61,6 +81,7 @@ ASUNTOS = {
     "cita.rescheduled": "Cita reprogramada",
     "cita.cancelled": "Cita cancelada",
     "cita.reminder": "Recordatorio de su cita",
+    "cita.cupo_ofrecido": "Se liberó un cupo para usted",
 }
 
 
@@ -86,10 +107,17 @@ def html_notificacion(tipo: str, cita: dict, texto: str, nombre: str) -> str:
         for k, v in filas if v
     )
     saludo = f"Hola {escape(nombre)}," if nombre else "Hola,"
+    enlace = enlace_seguro(cita.get("oferta_url"))
+    boton = (
+        f"<p style='margin:20px 0'><a href='{escape(enlace, quote=True)}' "
+        "style='background:#0f5f8c;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none'>"
+        "Tomar este cupo</a></p>"
+        if enlace else ""
+    )
     return (
         "<div style='font-family:Arial,sans-serif;max-width:560px;color:#222'>"
         f"<h2 style='color:#0f5f8c;margin:0 0 12px'>{escape(ASUNTOS.get(tipo, 'OmniCitas'))}</h2>"
-        f"<p>{saludo}</p><p>{escape(texto)}</p>"
+        f"<p>{saludo}</p><p>{escape(texto)}</p>{boton}"
         f"<table style='border-collapse:collapse;font-size:14px'>{detalle}</table>"
         "<p style='color:#888;font-size:12px;margin-top:24px'>"
         "Mensaje automático de OmniCitas. No responda a este correo.</p></div>"

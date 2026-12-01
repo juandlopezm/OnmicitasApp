@@ -4,6 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from src.models.horario import Horario
 from src.models.dia_no_habil import DiaNoHabil
+from src.models.medico import Medico
+from src.repositories.condiciones_horario import empieza_desde
 from src.paginacion import paginar
 
 
@@ -37,6 +39,39 @@ class HorarioRepository:
             .order_by(Horario.hora_inicio)
             .all()
         )
+
+    def libres_de_especialidad(
+        self,
+        especialidad_id: int,
+        desde: date,
+        hasta: date,
+        desde_momento,
+        medico_id: int | None = None,
+        sede_id: int | None = None,
+        limite: int = 500,
+    ) -> list[tuple[Horario, Medico]]:
+        """
+        Horarios disponibles de médicos activos de una especialidad, en [desde, hasta]
+        y que empiezan en o después de `desde_momento` (hora local), del más próximo
+        al más lejano. Lo usa la lista de espera de appointment-service.
+        """
+        consulta = (
+            self.db.query(Horario, Medico)
+            .join(Medico, Medico.id == Horario.medico_id)
+            .filter(
+                Horario.estado == "disponible",
+                Medico.activo.is_(True),
+                Medico.especialidad_id == especialidad_id,
+                Horario.fecha >= desde,
+                Horario.fecha <= hasta,
+                empieza_desde(desde_momento),
+            )
+        )
+        if medico_id is not None:
+            consulta = consulta.filter(Horario.medico_id == medico_id)
+        if sede_id is not None:
+            consulta = consulta.filter(Horario.sede_id == sede_id)
+        return consulta.order_by(Horario.fecha, Horario.hora_inicio, Horario.id).limit(limite).all()
 
     def list_all(
         self,

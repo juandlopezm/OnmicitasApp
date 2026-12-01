@@ -11,7 +11,7 @@ import os
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import create_engine
@@ -21,6 +21,7 @@ from sqlalchemy.pool import StaticPool
 from src.config.database import Base
 from src.models.cita import Cita  # noqa: F401  (registers the table)
 from src.models.evento_pendiente import EventoPendiente  # (registers the outbox table)
+from src.models import lista_espera  # noqa: F401  (registers the waiting-list tables)
 from src.clients import medical_client, user_client
 
 COTIZANTE_ID = 1
@@ -96,6 +97,35 @@ class FakeMedical:
         if horario_id in self.horarios:
             self.horarios[horario_id]["estado"] = "disponible"
 
+    # ── Lista de espera ───────────────────────────────────────────────────────
+    especialidades = {
+        ESPECIALIDAD_ID: {"id": ESPECIALIDAD_ID, "nombre": "Medicina General", "activa": True},
+        6: {"id": 6, "nombre": "Odontología", "activa": True},
+    }
+    caido = False  # True: simula medical-service sin responder
+
+    def get_especialidad(self, especialidad_id):
+        e = self.especialidades.get(especialidad_id)
+        return dict(e) if e else None
+
+    def get_disponibilidad(self, especialidad_id, desde, hasta, desde_momento, medico_id=None, sede_id=None):
+        """Mismos filtros que GET /internal/disponibilidad de medical-service."""
+        if self.caido:
+            return None
+        momento = desde_momento.replace(tzinfo=None)
+        libres = []
+        for h in self.horarios.values():
+            medico = self.medicos[h["medico_id"]]
+            fecha, inicio = date.fromisoformat(h["fecha"]), time.fromisoformat(h["hora_inicio"])
+            if (h["estado"] == "disponible" and medico["activo"] and medico["especialidad_id"] == especialidad_id
+                    and desde <= fecha <= hasta and datetime.combine(fecha, inicio) >= momento
+                    and (medico_id is None or h["medico_id"] == medico_id)
+                    and (sede_id is None or h["sede_id"] == sede_id)):
+                libres.append({**h, "medico_nombre": f"{medico['nombres']} {medico['apellidos']}",
+                               "especialidad_id": especialidad_id,
+                               "especialidad_nombre": medico["especialidad_nombre"]})
+        return sorted(libres, key=lambda h: (h["fecha"], h["hora_inicio"], h["id"]))
+
 
 class FakeUsers:
     def __init__(self):
@@ -123,7 +153,8 @@ class FakeUsers:
 @pytest.fixture
 def medical(monkeypatch):
     fake = FakeMedical()
-    for name in ("get_horario", "get_medico", "get_sede", "ocupar_horario", "liberar_horario"):
+    for name in ("get_horario", "get_medico", "get_sede", "ocupar_horario", "liberar_horario",
+                 "get_especialidad", "get_disponibilidad"):
         monkeypatch.setattr(medical_client, name, getattr(fake, name))
     return fake
 

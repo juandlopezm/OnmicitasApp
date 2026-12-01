@@ -5,7 +5,7 @@ y el tiempo real por SSE.
 """
 
 import asyncio
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,7 +20,7 @@ from src.services.cambios import Difusor, flujo_sse
 from src.services.completar_edades import completar_edades
 from src.services.estadisticas_service import EstadisticasCitasService
 from src.services.scheduling_service import ZONA_HORARIA, SchedulingService, edad_en
-from tests.conftest import BENEFICIARIO_ID, COTIZANTE_ID, SEDE_ID
+from tests.conftest import BENEFICIARIO_ID, COTIZANTE_ID
 
 AHORA = datetime(2027, 3, 20, 10, 0, tzinfo=ZONA_HORARIA)  # sábado 20/03/2027, 10:00 en Bogotá
 

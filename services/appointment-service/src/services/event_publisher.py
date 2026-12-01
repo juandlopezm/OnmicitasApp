@@ -54,6 +54,30 @@ def cita_reminder(db: Session, cita: dict) -> EventoPendiente:
     return registrar(db, "cita.reminder", cita)
 
 
+def cita_cupo_ofrecido(db: Session, oferta: dict) -> EventoPendiente:
+    """Lista de espera (ADR-0002): el mensaje lleva el enlace de un solo uso."""
+    return registrar(db, "cita.cupo_ofrecido", oferta)
+
+
+# Campos con secretos de un solo uso: se borran de la copia guardada al publicar
+CAMPOS_SECRETOS = ("oferta_url",)
+
+
+def _sin_secretos(payload: str) -> str:
+    """
+    El outbox necesita el enlace de la oferta (con su token) hasta enviarlo; una
+    vez publicado, la copia guardada no debe conservarlo: en la base solo queda
+    el hash del token (ADR-0002).
+    """
+    datos = json.loads(payload)
+    if not any(campo in datos for campo in CAMPOS_SECRETOS):
+        return payload
+    for campo in CAMPOS_SECRETOS:
+        if campo in datos:
+            datos[campo] = "[enviado]"
+    return json.dumps(datos, default=str)
+
+
 # ── 2. Publicación (tarea en segundo plano) ───────────────────────────────────
 
 def _abrir_canal():
@@ -118,6 +142,7 @@ def publicar_pendientes(db: Session) -> int:
             evento.intentos = (evento.intentos or 0) + 1
             evento.publicado_en = datetime.now(timezone.utc)
             evento.ultimo_error = None
+            evento.payload = _sin_secretos(evento.payload)
             publicados += 1
     except UnroutableError:
         _marcar_error(pendientes, publicados, "Sin cola enlazada para el evento (¿notification-service activo?)")

@@ -79,6 +79,7 @@ plugins:
             "/api/admin/auth/login",
             "/api/health",
             "/api/citas/reglas",  -- reglas configurables (.env), sin datos personales
+            "/api/ofertas-cupo/", -- lista de espera: el token de un solo uso del enlace es la credencial
           }
           for _, prefix in ipairs(public_prefixes) do
             if path == prefix or path:sub(1, #prefix) == prefix then
@@ -91,6 +92,7 @@ plugins:
           if path:find("/api/admin/", 1, true) then
             required_role = "admin"
           elseif path:find("/api/citas", 1, true)
+              or path:find("/api/lista-espera", 1, true)
               or path:find("/api/auth/me", 1, true)
               or path:find("/api/users/", 1, true) then
             required_role = "afiliado"
@@ -327,6 +329,32 @@ services:
         paths: ["/api/admin/citas"]
         methods: [GET, POST, PUT, DELETE]
         strip_path: false
+
+      # Lista de espera (ADR-0002) — paciente: anotarse, ver y salir
+      - name: lista-espera
+        paths: ["/api/lista-espera"]
+        methods: [GET, POST, DELETE]
+        strip_path: false
+
+      # Lista de espera — administración (prioridad, historial de ofertas)
+      - name: admin-lista-espera
+        paths: ["/api/admin/lista-espera"]
+        methods: [GET, POST, PUT, DELETE]
+        strip_path: false
+
+      # Lista de espera — oferta desde el enlace (público: el token es la credencial).
+      # Límite propio por IP, como el login: un endpoint público nunca queda sin tope.
+      - name: ofertas-cupo
+        paths: ["/api/ofertas-cupo/"]
+        methods: [GET, POST]
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 30
+              limit_by: ip
+              policy: local
+              error_message: "Demasiadas solicitudes. Intente en 1 minuto."
 
       # Dashboard (ADR-0001): indicadores de citas
       - name: admin-estadisticas-citas

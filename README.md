@@ -135,6 +135,7 @@ Configuración declarativa en `kong/kong.yml` (DB-less mode).
 - `POST /api/admin/auth/login`
 - `GET /api/health`
 - `GET /api/citas/reglas` (reglas configurables de las citas; sin datos personales)
+- `GET|POST /api/ofertas-cupo/{token}…` (oferta de la lista de espera: el token de un solo uso es la credencial; 30 req/min por IP)
 
 ### Tabla de ruteo Kong
 
@@ -254,6 +255,23 @@ Configuración declarativa en `kong/kong.yml` (DB-less mode).
 - Al reagendar se borra la marca: llega el recordatorio de la nueva fecha.
 - Las citas canceladas, completadas o `no_asistio` no reciben recordatorio.
 
+**Lista de espera** ([ADR-0002](docs/adr/0002-lista-de-espera.md)): quien no encuentra cupo se anota (especialidad; médico, sede y rango de fechas opcionales). Un asignador periódico (cada `LISTA_ESPERA_INTERVALO_S`, en **una sola réplica** gracias a un candado `FOR UPDATE SKIP LOCKED` en `tareas_control`) pregunta a medical-service por los cupos libres de cada especialidad con gente esperando —cubre cancelaciones, reagendamientos **y horarios nuevos**— y los ofrece por prioridad y antigüedad a `LISTA_ESPERA_OFERTAS_SIMULTANEAS` pacientes a la vez (evento `cita.cupo_ofrecido` en el outbox). Gana el primero que acepta.
+- **Enlace de un solo uso, sin sesión:** token de 256 bits; en la base solo queda su SHA-256 (al publicar el evento se borra el enlace de la copia del outbox). Vence a los `LISTA_ESPERA_MINUTOS_OFERTA`.
+- **Aceptar** crea la cita con la Saga, en la misma transacción que el cambio de la oferta; es idempotente. La oferta salta las 24 h de anticipación (tiene la suya: `LISTA_ESPERA_ANTICIPACION_MIN_HORAS`).
+- Las reglas críticas están en la base: una solicitud activa por paciente y especialidad; un horario no se ofrece dos veces a la misma solicitud; una oferta pendiente por solicitud.
+- **Despliegue:** notification-service debe desplegarse **antes** que appointment-service (si no conoce `cita.cupo_ofrecido`, descarta el aviso; la oferta sigue válida).
+
+| Método | Path | Acceso | Descripción |
+|--------|------|--------|-------------|
+| POST · GET | `/api/lista-espera` | Afiliado | Anotarse · mis solicitudes |
+| DELETE | `/api/lista-espera/{id}` | Afiliado | Salir de la lista |
+| GET · POST | `/api/admin/lista-espera` | Admin | Listar (paginado, X-Total-Count) · anotar a un afiliado con prioridad |
+| PUT | `/api/admin/lista-espera/{id}/prioridad` | Admin | Normal / alta / urgente |
+| DELETE | `/api/admin/lista-espera/{id}` | Admin | Retirar |
+| GET | `/api/admin/lista-espera/{id}/ofertas` | Admin | Historial de ofertas |
+| GET | `/api/ofertas-cupo/{token}` | Público (token) | Ver la oferta (datos mínimos) |
+| POST | `/api/ofertas-cupo/{token}/aceptar` · `/rechazar` | Público (token) | Responder (30 req/min por IP) |
+
 Exchange: `omnicitas.events` (topic, durable). Conexión: `settings.RABBITMQ_URL`.
 Mensaje: `{"id": <message_id>, "tipo": <routing key>, "ocurrido_en": <iso>, "cita": {...}}`, persistente y con `mandatory`: si todavía no hay ninguna cola enlazada, el evento queda pendiente y se reintenta.
 Seguimiento: `SELECT * FROM eventos_pendientes WHERE publicado_en IS NULL` (columnas `intentos` y `ultimo_error`).
@@ -325,6 +343,7 @@ Endpoint read-only (solo Query, sin Mutation). Queries disponibles:
 | `cita.rescheduled` | Cita reprogramada |
 | `cita.cancelled` | Cita cancelada |
 | `cita.reminder` | Recordatorio el día anterior |
+| `cita.cupo_ofrecido` | Lista de espera: se liberó un cupo (con enlace "Tomar este cupo") |
 
 **Canales** (`NOTIFICACIONES_CANALES=log,email,webhook`):
 
@@ -739,6 +758,12 @@ Las reglas se cambian en `.env`, sin tocar código; luego `docker compose up -d 
 | `CITAS_DIAS_MAXIMOS_REAGENDAR` | 7 | Ídem al reagendar | appointment-service, frontend |
 | `RECORDATORIO_HORAS_ANTES` | 24 | Con cuánta anticipación sale el recordatorio | appointment-service |
 | `RECORDATORIO_INTERVALO_S` | 300 | Cada cuántos segundos se buscan recordatorios pendientes | appointment-service |
+| `LISTA_ESPERA_INTERVALO_S` | 60 | Cada cuánto se buscan cupos libres para la lista de espera | appointment-service |
+| `LISTA_ESPERA_OFERTAS_SIMULTANEAS` | 3 | A cuántos pacientes se ofrece cada cupo a la vez (1 = de a uno) | appointment-service |
+| `LISTA_ESPERA_MINUTOS_OFERTA` | 30 | Cuánto dura una oferta | appointment-service |
+| `LISTA_ESPERA_ANTICIPACION_MIN_HORAS` | 2 | No se ofrecen cupos que empiezan antes de esto | appointment-service |
+| `LISTA_ESPERA_DIAS_MAXIMOS` | 60 | Hasta cuántos días adelante puede pedir el rango | appointment-service |
+| `APP_PUBLIC_URL` | https://localhost | Base del enlace de la oferta | appointment-service |
 | `DASHBOARD_SSE_INTERVALO_S` | 2 | Cada cuántos segundos se buscan cambios para el dashboard en vivo | appointment-service |
 | `DASHBOARD_SSE_DURACION_S` | 300 | Duración de cada conexión en vivo antes de renovarse (Kong revalida el token) | appointment-service |
 | `DASHBOARD_SSE_LATIDO_S` | 15 | Latido de la conexión en vivo (menor que los 60 s de inactividad de Nginx/Kong) | appointment-service |

@@ -22,7 +22,7 @@ from src.services.scheduling_service import ZONA_HORARIA
 
 RANGO_MAXIMO_DIAS = 366
 NOMBRES_CANAL = {"web": "Web", "admin": "Administración", "whatsapp": "WhatsApp",
-                 "app_movil": "App móvil", "telefono": "Teléfono"}
+                 "app_movil": "App móvil", "telefono": "Teléfono", "lista_espera": "Lista de espera"}
 
 
 def porcentaje(parte: int, base: int) -> float | None:

@@ -21,6 +21,8 @@ from src.routers.management import router as management_router
 from src.routers.admin_citas import router as admin_router
 from src.routers.reglas import router as reglas_router
 from src.routers.estadisticas import difusor, router as estadisticas_router
+from src.routers.lista_espera import router as lista_espera_router
+from src.services import asignador
 from src.services.completar_edades import completar_edades
 from src.resilience.circuit_breakers import MEDICAL_SERVICE_CB, USER_SERVICE_CB
 
@@ -66,6 +68,9 @@ async def lifespan(app: FastAPI):
                                      settings.RECORDATORIO_INTERVALO_S)),
         # Dashboard en tiempo real: detecta cambios de citas y avisa por SSE
         asyncio.create_task(difusor.ejecutar()),
+        # Lista de espera: ofrece cupos libres (una sola réplica por vuelta, ADR-0002)
+        asyncio.create_task(_repetir("ListaEspera", asignador.ejecutar_ciclo,
+                                     settings.LISTA_ESPERA_INTERVALO_S)),
         # Una sola vez: edad del paciente en citas anteriores a esa columna
         asyncio.create_task(_una_vez("Edades", completar_edades)),
     ]
@@ -91,6 +96,7 @@ app.include_router(management_router)
 app.include_router(admin_router)
 app.include_router(reglas_router)
 app.include_router(estadisticas_router)
+app.include_router(lista_espera_router)
 
 
 @app.get("/api/health", tags=["Health"])

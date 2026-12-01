@@ -377,3 +377,49 @@ def test_health_muestra_los_canales(monkeypatch):
     with TestClient(app) as c:
         datos = c.get("/api/health").json()
     assert "log" in datos["canales"] and datos["canales_desactivados"] == {}
+
+
+# ── Lista de espera: oferta de cupo (ADR-0002) ────────────────────────────────
+
+OFERTA = {
+    **CITA_CON_TITULAR, "fecha": "2027-03-21", "hora_inicio": "16:00:00",
+    "oferta_url": "https://omnicitas.co/oferta/tok123", "oferta_vence_hora": "10:30",
+}
+
+
+def test_texto_de_la_oferta_lleva_enlace_y_plazo():
+    texto = texto_notificacion("cita.cupo_ofrecido", OFERTA)
+    assert texto.startswith("Se liberó un cupo de Medicina General para Carlos Ruiz: el 21/03/2027 a las 16:00")
+    assert "antes de las 10:30 en https://omnicitas.co/oferta/tok123" in texto
+
+
+def test_correo_de_la_oferta_tiene_boton_y_va_al_titular(smtp):
+    n = construir_notificacion("evt-9", "cita.cupo_ofrecido", OFERTA, CONTACTO)
+    assert n.asunto.startswith("OmniCitas — Se liberó un cupo para usted")
+    assert "href='https://omnicitas.co/oferta/tok123'" in n.html and "Tomar este cupo" in n.html
+    CanalCorreo(config(SMTP_HOST="mailpit", SMTP_SEGURIDAD="ninguna")).enviar(n)
+    assert smtp.instancias[0].mensajes[0]["To"] == "Carlos Ruiz <carlos@example.com>"
+
+
+@pytest.mark.parametrize("url", ["javascript:alert(1)", "data:text/html,x", None, 123])
+def test_boton_solo_con_enlaces_http(url):
+    n = construir_notificacion("evt-9", "cita.cupo_ofrecido", {**OFERTA, "oferta_url": url}, CONTACTO)
+    assert "<a href" not in n.html
+
+
+def test_webhook_recibe_el_enlace_para_whatsapp(servidor):
+    n = construir_notificacion("evt-9", "cita.cupo_ofrecido", OFERTA, CONTACTO)
+    CanalWebhook(config(WEBHOOK_URL=servidor.url)).enviar(n)
+    datos = json.loads(servidor.solicitudes[0]["cuerpo"])
+    assert datos["evento"] == "cita.cupo_ofrecido"
+    assert datos["cita"]["oferta_url"] == "https://omnicitas.co/oferta/tok123"
+    assert datos["destinatario"]["telefono_internacional"] == "+573001234567"
+
+
+def test_el_consumidor_acepta_el_evento_nuevo(monkeypatch):
+    monkeypatch.setattr(settings, "USER_SERVICE_URL", "")
+    consumidor = Consumidor()
+    canal = CanalFalso()
+    consumidor.al_recibir(canal, entrega(routing_key="cita.cupo_ofrecido"), None,
+                          mensaje(tipo="cita.cupo_ofrecido", cita=OFERTA))
+    assert canal.acks == [1] and consumidor.ultimas[-1].startswith("Se liberó un cupo")

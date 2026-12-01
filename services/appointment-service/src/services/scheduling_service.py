@@ -79,6 +79,35 @@ def edad_en(fecha_nacimiento, fecha: date) -> int | None:
     return edad if 0 <= edad <= 130 else None
 
 
+def obtener_usuario(user_id: int) -> dict:
+    usuario, err = user_client.get_user(user_id)
+    if err == user_client.USER_NOT_FOUND:
+        raise HTTPException(status_code=404, detail=err)
+    if err:
+        raise HTTPException(status_code=503, detail=err)
+    return usuario
+
+
+def validar_paciente(afiliado_id: int, beneficiario_id: int | None) -> tuple[dict, dict | None]:
+    """
+    El titular debe estar activo y, si la cita es para un beneficiario, que sea
+    suyo y esté activo. Lo usan agendar y la lista de espera (mismas reglas).
+    Devuelve (afiliado, beneficiario o None).
+    """
+    afiliado = obtener_usuario(afiliado_id)
+    if afiliado.get("estado", "activo") != "activo":
+        raise HTTPException(status_code=403, detail="La cuenta del afiliado no está activa")
+
+    beneficiario = None
+    if beneficiario_id is not None:
+        beneficiario = obtener_usuario(beneficiario_id)
+        if beneficiario.get("tipo") != "beneficiario" or beneficiario.get("cotizante_id") != afiliado_id:
+            raise HTTPException(status_code=403, detail="El beneficiario no está asociado a este afiliado")
+        if beneficiario.get("estado", "activo") != "activo":
+            raise HTTPException(status_code=422, detail="El beneficiario no está activo")
+    return afiliado, beneficiario
+
+
 def excede_horizonte(fecha: date, dias_maximos: int) -> bool:
     """True si la fecha está más allá de hoy + dias_maximos (hoy en hora de Bogotá)."""
     return fecha > ahora().date() + timedelta(days=dias_maximos)
@@ -128,22 +157,7 @@ class SchedulingService:
         especialidad_solicitada = id_opcional(body, "especialidad_id")
 
         # Step 1 — Validate afiliado and, if present, that the beneficiario is theirs
-        afiliado = self._obtener_usuario(afiliado_id)
-        if afiliado.get("estado", "activo") != "activo":
-            raise HTTPException(status_code=403, detail="La cuenta del afiliado no está activa")
-
-        beneficiario = None
-        if beneficiario_id is not None:
-            beneficiario = self._obtener_usuario(beneficiario_id)
-            if (
-                beneficiario.get("tipo") != "beneficiario"
-                or beneficiario.get("cotizante_id") != afiliado_id
-            ):
-                raise HTTPException(
-                    status_code=403, detail="El beneficiario no está asociado a este afiliado"
-                )
-            if beneficiario.get("estado", "activo") != "activo":
-                raise HTTPException(status_code=422, detail="El beneficiario no está activo")
+        afiliado, beneficiario = validar_paciente(afiliado_id, beneficiario_id)
 
         # Step 2 — Horario, médico y sede desde medical-service
         horario = medical_client.get_horario(horario_id)
@@ -375,14 +389,6 @@ class SchedulingService:
         return cita.to_dict()
 
     # ── Helpers ───────────────────────────────────────────────────────────────
-
-    def _obtener_usuario(self, user_id: int) -> dict:
-        usuario, err = user_client.get_user(user_id)
-        if err == user_client.USER_NOT_FOUND:
-            raise HTTPException(status_code=404, detail=err)
-        if err:
-            raise HTTPException(status_code=503, detail=err)
-        return usuario
 
     def _cita_para_modificar(self, cita_id: int, afiliado_id: int | None, accion: str) -> Cita:
         """Loads the cita with a row lock and checks ownership and active state."""
