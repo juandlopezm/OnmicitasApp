@@ -19,6 +19,7 @@ from src.services import event_publisher, recordatorios
 from src.routers.scheduling import router as scheduling_router
 from src.routers.management import router as management_router
 from src.routers.admin_citas import router as admin_router
+from src.routers.reglas import router as reglas_router
 from src.resilience.circuit_breakers import MEDICAL_SERVICE_CB, USER_SERVICE_CB
 
 
@@ -74,6 +75,7 @@ errores_validacion.registrar(app)  # 422 con mensaje en español (no una lista)
 app.include_router(scheduling_router)
 app.include_router(management_router)
 app.include_router(admin_router)
+app.include_router(reglas_router)
 
 
 @app.get("/api/health", tags=["Health"])

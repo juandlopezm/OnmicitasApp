@@ -9,10 +9,13 @@ from fastapi import HTTPException
 from src.config.settings import settings
 from src.repositories.horario_repository import HorarioRepository
 
-# Misma regla que appointment-service (agendar y reagendar): el paciente solo
-# puede tomar horarios que empiecen al menos 24 h después. Si cambia allí,
-# cambia aquí; si no, el selector ofrecería horarios que luego se rechazan.
-ANTICIPACION_MINIMA = timedelta(hours=24)
+def anticipacion_minima() -> timedelta:
+    """
+    Misma regla que appointment-service (agendar y reagendar): el paciente solo
+    puede tomar horarios que empiecen al menos CITAS_ANTICIPACION_HORAS después.
+    Ambos servicios leen la misma variable del .env, así no se desincronizan.
+    """
+    return timedelta(hours=settings.CITAS_ANTICIPACION_HORAS)
 
 
 def ahora_local() -> datetime:
@@ -45,9 +48,9 @@ class AvailabilityService:
         if fecha <= ahora.date():
             raise FechaNoPermitida("Solo se pueden consultar horarios a partir de mañana.")
 
-        # "Mañana" no basta: a las 15:00 de hoy, mañana a las 08:00 faltan 17 h y
-        # appointment-service rechazaría la cita. Solo se ofrecen los reservables.
-        limite = ahora + ANTICIPACION_MINIMA
+        # "Mañana" no basta: con 24 h, a las 15:00 de hoy, mañana a las 08:00 faltan
+        # 17 h y appointment-service rechazaría la cita. Solo se ofrecen los reservables.
+        limite = ahora + anticipacion_minima()
         zona = ahora.tzinfo
         return [
             h for h in self.repo.get_disponibles(medico_id, fecha)

@@ -14,6 +14,7 @@ import {
 } from './services/citasService'
 import { getAfiliados } from '../gestion-afiliados/services/afiliadosService'
 import { obtenerFechaEnDias, formatearFecha, formatearHora } from '../../utils/dateUtils'
+import { useReglasCitas } from '../../hooks/useReglasCitas'
 import type { Afiliado, Especialidad, HorarioDisponible, Medico, Sede } from '../../types'
 import { CheckCircle2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -50,9 +51,10 @@ export function AdminCrearCitaPage() {
   const [sedes, setSedes] = useState<Sede[]>([])
   const [busquedaAfiliado, setBusquedaAfiliado] = useState('')
 
-  // Admin puede ver 30 días de disponibilidad (sin restricción de 7 días del afiliado)
+  // Admin: al menos 30 días, y nunca menos que el horizonte del afiliado (CITAS_DIAS_MAXIMOS_AGENDAR)
+  const { diasMaximosAgendar } = useReglasCitas()
   const minFecha = obtenerFechaEnDias(1)
-  const maxFecha = obtenerFechaEnDias(30)
+  const maxFecha = obtenerFechaEnDias(Math.max(30, diasMaximosAgendar))
 
   // Cargar catálogos según el paso
   useEffect(() => {

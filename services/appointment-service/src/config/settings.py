@@ -9,6 +9,20 @@ def _requerida(nombre: str) -> str:
     return valor
 
 
+def _numero(nombre: str, defecto: float, minimo: float = 0) -> float:
+    """Parámetro numérico de negocio. Un valor inválido detiene el arranque con un mensaje claro."""
+    crudo = os.environ.get(nombre, "")
+    if crudo.strip() == "":
+        return defecto
+    try:
+        valor = float(crudo)
+    except ValueError:
+        raise RuntimeError(f"{nombre} debe ser un número (valor actual: {crudo!r})") from None
+    if valor < minimo:
+        raise RuntimeError(f"{nombre} debe ser mayor o igual a {minimo:g} (valor actual: {crudo!r})")
+    return valor
+
+
 class Settings:
     DATABASE_URL: str = _requerida("DATABASE_URL")
     PUBLIC_KEY_PATH: str = os.environ.get("PUBLIC_KEY_PATH", "/app/keys/public.pem")
@@ -22,8 +36,16 @@ class Settings:
     # Cada cuántos segundos se publican los eventos pendientes del outbox
     OUTBOX_INTERVALO_S: float = float(os.environ.get("OUTBOX_INTERVALO_S", "2"))
     # Recordatorios: cuántas horas antes de la cita se avisa y cada cuánto se revisa
-    RECORDATORIO_HORAS_ANTES: float = float(os.environ.get("RECORDATORIO_HORAS_ANTES", "24"))
-    RECORDATORIO_INTERVALO_S: float = float(os.environ.get("RECORDATORIO_INTERVALO_S", "300"))
+    RECORDATORIO_HORAS_ANTES: float = _numero("RECORDATORIO_HORAS_ANTES", 24)
+    RECORDATORIO_INTERVALO_S: float = _numero("RECORDATORIO_INTERVALO_S", 300, minimo=1)
+
+    # ── Reglas de citas (se publican en GET /api/citas/reglas para el frontend) ──
+    # Anticipación mínima para que el paciente agende, cancele o reagende.
+    # medical-service lee la MISMA variable para ofrecer solo esos horarios.
+    CITAS_ANTICIPACION_HORAS: float = _numero("CITAS_ANTICIPACION_HORAS", 24)
+    # Hasta cuántos días adelante se puede elegir fecha (selector del frontend)
+    CITAS_DIAS_MAXIMOS_AGENDAR: int = int(_numero("CITAS_DIAS_MAXIMOS_AGENDAR", 30, minimo=1))
+    CITAS_DIAS_MAXIMOS_REAGENDAR: int = int(_numero("CITAS_DIAS_MAXIMOS_REAGENDAR", 7, minimo=1))
 
 
 settings = Settings()

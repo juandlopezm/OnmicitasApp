@@ -249,6 +249,11 @@ services:
       # Con varias réplicas cada cita se recuerda una sola vez (FOR UPDATE SKIP LOCKED).
       RECORDATORIO_HORAS_ANTES: ${RECORDATORIO_HORAS_ANTES:-24}
       RECORDATORIO_INTERVALO_S: ${RECORDATORIO_INTERVALO_S:-300}
+      # Reglas de citas (ver .env.example). CITAS_ANTICIPACION_HORAS también va a
+      # medical-service: una sola variable para lo que se muestra y lo que se acepta.
+      CITAS_ANTICIPACION_HORAS: ${CITAS_ANTICIPACION_HORAS:-24}
+      CITAS_DIAS_MAXIMOS_AGENDAR: ${CITAS_DIAS_MAXIMOS_AGENDAR:-30}
+      CITAS_DIAS_MAXIMOS_REAGENDAR: ${CITAS_DIAS_MAXIMOS_REAGENDAR:-7}
     volumes:
       - ./services/appointment-service/keys:/app/keys:ro
     depends_on:
@@ -269,6 +274,8 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_MEDICAL_PASSWORD}@db-medical:5432/omnicitas_medical
       PUBLIC_KEY_PATH: /app/keys/public.pem
+      # Misma variable que appointment-service: solo se ofrecen horarios reservables
+      CITAS_ANTICIPACION_HORAS: ${CITAS_ANTICIPACION_HORAS:-24}
     volumes:
       - ./services/medical-service/keys:/app/keys:ro
     depends_on:

@@ -78,6 +78,7 @@ plugins:
             "/api/auth/register",
             "/api/admin/auth/login",
             "/api/health",
+            "/api/citas/reglas",  -- reglas configurables (.env), sin datos personales
           }
           for _, prefix in ipairs(public_prefixes) do
             if path == prefix or path:sub(1, #prefix) == prefix then

@@ -133,6 +133,8 @@ Configuración declarativa en `kong/kong.yml` (DB-less mode).
 - `POST /api/auth/login`
 - `POST /api/auth/register`
 - `POST /api/admin/auth/login`
+- `GET /api/health`
+- `GET /api/citas/reglas` (reglas configurables de las citas; sin datos personales)
 
 ### Tabla de ruteo Kong
 
@@ -704,6 +706,23 @@ curl -k https://localhost/api/health
 - pgAdmin: `http://localhost:5051` (con `--profile tools`; `PGADMIN_EMAIL` / `PGADMIN_PASSWORD` de `.env`)
 - Bases de datos (DataGrip): `localhost:5433` auth, `5434` users, `5435` medical, `5436` appointments; usuario `POSTGRES_USER` y la contraseña `DB_*_PASSWORD` correspondiente de `.env`
 - Estos puertos solo escuchan en `127.0.0.1` (no son accesibles desde otros equipos de la red)
+- Mailpit (correos de prueba): `http://localhost:8025`
+
+### Parámetros de negocio (`.env`)
+
+Las reglas se cambian en `.env`, sin tocar código; luego `docker compose up -d <servicio>` para aplicarlas. Detalle y ejemplos en `.env.example`.
+
+| Variable | Por defecto | Qué controla | Servicios |
+|----------|-------------|--------------|-----------|
+| `CITAS_ANTICIPACION_HORAS` | 24 | Horas mínimas para que el paciente agende, cancele o reagende (el admin no tiene la restricción). Acepta decimales; 0 la desactiva | appointment-service (lo que se acepta), medical-service (los horarios que se ofrecen), frontend (botones y avisos) |
+| `CITAS_DIAS_MAXIMOS_AGENDAR` | 30 | Hasta cuántos días adelante se elige fecha al agendar | frontend |
+| `CITAS_DIAS_MAXIMOS_REAGENDAR` | 7 | Ídem al reagendar | frontend |
+| `RECORDATORIO_HORAS_ANTES` | 24 | Con cuánta anticipación sale el recordatorio | appointment-service |
+| `RECORDATORIO_INTERVALO_S` | 300 | Cada cuántos segundos se buscan recordatorios pendientes | appointment-service |
+| `NOTIFICACIONES_CANALES`, `SMTP_*`, `WEBHOOK_*` | log,email | Canales de notificación (ver 6.5) | notification-service |
+
+- **Una sola fuente:** `CITAS_ANTICIPACION_HORAS` la leen appointment-service y medical-service de la misma variable, y el frontend la obtiene de `GET /api/citas/reglas`. Así lo que se muestra y lo que se acepta no se desincronizan.
+- **Valores inválidos:** un texto o un número negativo detiene el arranque del servicio con un mensaje que nombra la variable, en vez de arrancar con una regla equivocada.
 
 ---
 

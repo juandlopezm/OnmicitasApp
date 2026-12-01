@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { Cita } from '../../../types'
 import { formatearFecha, formatearHora } from '../../../utils/dateUtils'
+import { useReglasCitas } from '../../../hooks/useReglasCitas'
+import { textoHoras } from '../services/reglasService'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -32,18 +34,20 @@ const ESTADO_TEXTO: Record<Cita['estado'], string> = {
   reagendada:  'Reagendada',
 }
 
-function puedeModificar(cita: Cita): boolean {
+function puedeModificar(cita: Cita, horasMinimas: number): boolean {
   const ahora = new Date()
   // La hora de la cita es hora de Colombia (UTC-5, sin horario de verano), igual
-  // que en el backend: así la regla de 24 h coincide aunque el navegador esté en otra zona.
+  // que en el backend: así la regla coincide aunque el navegador esté en otra zona.
   const fechaHoraCita = new Date(`${cita.fecha}T${cita.hora}-05:00`)
-  return fechaHoraCita.getTime() - ahora.getTime() > 24 * 60 * 60 * 1000
+  // ">=" como el backend: con la anticipación exacta todavía se puede
+  return fechaHoraCita.getTime() - ahora.getTime() >= horasMinimas * 60 * 60 * 1000
 }
 
 export function CitaCard({ cita, onCancelar, onReagendar }: CitaCardProps) {
   const [confirmando, setConfirmando] = useState(false)
+  const { anticipacionMinimaHoras } = useReglasCitas()
 
-  const modificable  = puedeModificar(cita)
+  const modificable  = puedeModificar(cita, anticipacionMinimaHoras)
   const esProgramada = cita.estado === 'programada' || cita.estado === 'confirmada' || cita.estado === 'reagendada'
   const mostrarAcciones = (onCancelar || onReagendar) && esProgramada && modificable
 
@@ -148,7 +152,7 @@ export function CitaCard({ cita, onCancelar, onReagendar }: CitaCardProps) {
 
         {esProgramada && !modificable && !confirmando && (
           <p className="text-xs text-muted-foreground mt-1 italic">
-            Esta cita ya no puede cancelarse ni reagendarse (menos de 24 h).
+            Esta cita ya no puede cancelarse ni reagendarse (menos de {textoHoras(anticipacionMinimaHoras)}).
           </p>
         )}
       </CardContent>

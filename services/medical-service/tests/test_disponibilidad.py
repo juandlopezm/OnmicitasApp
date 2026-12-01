@@ -73,3 +73,12 @@ def test_madrugada_casi_todo_manana_disponible(db, medico, ahora_utc):
     ahora_utc(datetime(2027, 3, 9, 6, 0, tzinfo=timezone.utc))
     _horarios(db, medico, date(2027, 3, 10), "00:30", "01:00", "08:00")
     assert _horas(AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 10))) == ["01:00", "08:00"]
+
+
+def test_la_anticipacion_se_configura_con_la_misma_variable(db, medico, ahora_utc, monkeypatch):
+    from src.config.settings import settings
+    # 20:30 en Bogotá; con 12 h configuradas, mañana desde las 08:30 ya se ofrece
+    monkeypatch.setattr(settings, "CITAS_ANTICIPACION_HORAS", 12)
+    ahora_utc(datetime(2027, 3, 10, 1, 30, tzinfo=timezone.utc))
+    _horarios(db, medico, date(2027, 3, 10), "08:00", "08:30", "20:00")
+    assert _horas(AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 10))) == ["08:30", "20:00"]

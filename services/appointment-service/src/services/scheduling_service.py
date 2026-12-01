@@ -48,7 +48,18 @@ def id_opcional(body: dict, campo: str) -> int | None:
 
 # Horarios y citas guardan fecha/hora LOCAL (sin zona): se interpretan en esta zona.
 ZONA_HORARIA = ZoneInfo(settings.TIMEZONE)
-ANTICIPACION_MINIMA = timedelta(hours=24)
+
+
+def anticipacion_minima() -> timedelta:
+    """Anticipación mínima para agendar, cancelar o reagendar (CITAS_ANTICIPACION_HORAS)."""
+    return timedelta(hours=settings.CITAS_ANTICIPACION_HORAS)
+
+
+def texto_anticipacion() -> str:
+    """'24 horas', '1 hora', '1.5 horas' — para los mensajes de error."""
+    horas = settings.CITAS_ANTICIPACION_HORAS
+    numero = f"{horas:g}"
+    return f"{numero} hora" if horas == 1 else f"{numero} horas"
 
 
 def ahora() -> datetime:
@@ -150,12 +161,13 @@ class SchedulingService:
                        "Cancele la cita existente antes de agendar una nueva.",
             )
 
-        # 24h advance check (skip for admin)
+        # Advance check (CITAS_ANTICIPACION_HORAS; skip for admin)
         if not admin:
             inicio = inicio_cita(date.fromisoformat(horario["fecha"]), _hora(horario["hora_inicio"]))
-            if inicio - ahora() < ANTICIPACION_MINIMA:
+            if inicio - ahora() < anticipacion_minima():
                 raise HTTPException(
-                    status_code=422, detail="Las citas deben agendarse con al menos 24 horas de anticipación"
+                    status_code=422,
+                    detail=f"Las citas deben agendarse con al menos {texto_anticipacion()} de anticipación",
                 )
 
         # Snapshot names come from medical-service, never from the request body
@@ -249,17 +261,17 @@ class SchedulingService:
                 status_code=422, detail="El nuevo horario debe ser con el mismo médico de la cita"
             )
 
-        # Same 24h rule as agendar, now for the NEW slot (before, only the current
+        # Same advance rule as agendar, now for the NEW slot (before, only the current
         # cita was checked, so a patient could move it to a slot starting in 1 hour)
         if not admin:
             nuevo_inicio = inicio_cita(
                 date.fromisoformat(nuevo_horario["fecha"]), _hora(nuevo_horario["hora_inicio"])
             )
-            if nuevo_inicio - ahora() < ANTICIPACION_MINIMA:
+            if nuevo_inicio - ahora() < anticipacion_minima():
                 self.repo.rollback()  # release the cita row lock
                 raise HTTPException(
                     status_code=422,
-                    detail="El nuevo horario debe ser con al menos 24 horas de anticipación",
+                    detail=f"El nuevo horario debe ser con al menos {texto_anticipacion()} de anticipación",
                 )
 
         # Lock new slot
@@ -356,11 +368,11 @@ class SchedulingService:
         return cita
 
     def _validar_anticipacion(self, cita: Cita, accion: str) -> None:
-        if inicio_cita(cita.fecha, cita.hora_inicio) - ahora() < ANTICIPACION_MINIMA:
+        if inicio_cita(cita.fecha, cita.hora_inicio) - ahora() < anticipacion_minima():
             self.repo.rollback()
             raise HTTPException(
                 status_code=422,
-                detail=f"Solo se puede {accion} con al menos 24 horas de anticipación",
+                detail=f"Solo se puede {accion} con al menos {texto_anticipacion()} de anticipación",
             )
 
     def _cancelar(self, cita: Cita) -> dict:
