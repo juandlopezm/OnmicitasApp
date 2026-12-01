@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/hooks/useAuth'
 import { CitaCard } from './components/CitaCard'
 import { ReagendarModal } from './components/ReagendarModal'
-import { PacienteFiltro, filtrarCitasPorPaciente } from './components/PacienteFiltro'
-import type { FiltroPaciente } from './components/PacienteFiltro'
+import { PacienteFiltro } from './components/PacienteFiltro'
+import { filtrarCitasPorPaciente, type FiltroPaciente } from './components/filtroPaciente'
 import { Navbar } from '../../layout/Navbar'
 import { MisSolicitudes } from '../lista-espera/components/MisSolicitudes'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { getCitasByUsuario, getHistorial } from './services/citasService'
+import { getMisCitas, getHistorial } from './services/citasService'
 import { getMisBeneficiarios } from '../gestion-afiliados/services/afiliadosService'
 import type { Afiliado, Cita } from '../../types'
 import { CalendarPlus, History } from 'lucide-react'
@@ -42,7 +42,7 @@ export function CitasPage() {
   const cargarActivas = useCallback(() => {
     if (!usuario) return
     setErrorActivas('')
-    getCitasByUsuario(usuario.id)
+    getMisCitas()
       .then(data => setCitas(data))
       .catch(() => setErrorActivas('No se pudieron cargar tus citas. Intenta de nuevo.'))
       .finally(() => setCargandoActivas(false))

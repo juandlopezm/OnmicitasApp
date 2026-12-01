@@ -15,32 +15,20 @@
  *     onChange={setFiltro}
  *   />
  *
- * Función helper exportada para aplicar el filtro sobre un array de citas:
- *   const citasFiltradas = filtrarCitasPorPaciente(citas, filtro)
+ * Para aplicar el filtro sobre un array de citas: filtrarCitasPorPaciente (./filtroPaciente).
  */
 
-import type { Afiliado, Cita } from '../../../types'
+import type { Afiliado } from '../../../types'
 import { Select, SelectItem } from '@/components/ui/select'
 import { Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
-
-// ── Tipos ──────────────────────────────────────────────────────────────────
-
-export type FiltroPaciente = '' | 'yo' | string  // '' todos | 'yo' propio | id beneficiario
+import type { FiltroPaciente } from './filtroPaciente'
 
 interface Props {
   beneficiarios: Afiliado[]
   value: FiltroPaciente
   onChange: (v: FiltroPaciente) => void
   className?: string
-}
-
-// ── Helper de filtrado (reutilizable fuera del componente) ─────────────────
-
-export function filtrarCitasPorPaciente(citas: Cita[], filtro: FiltroPaciente): Cita[] {
-  if (!filtro) return citas
-  if (filtro === 'yo') return citas.filter(c => !c.beneficiarioId)
-  return citas.filter(c => c.beneficiarioId === filtro)
 }
 
 // ── Componente ─────────────────────────────────────────────────────────────

@@ -9,6 +9,7 @@ import {
   ChevronLeft, ChevronRight, Stethoscope, CalendarDays, ClipboardList,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { rangoDelMes } from '../../utils/dateUtils'
 import {
   getMedicoDetalle, getSedes, getCitasAdmin, agregarJornada, eliminarJornada,
   labelDia, trimHora, formatFecha, DIAS_SEMANA,
@@ -201,23 +202,24 @@ function TabCalendario({ medicoId }: { medicoId: string }) {
   const hoy = new Date()
   const [year, setYear]   = useState(hoy.getFullYear())
   const [month, setMonth] = useState(hoy.getMonth())
-  const [citas, setCitas] = useState<CitaAdmin[]>([])
-  const [cargando, setCargando] = useState(false)
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null)
 
-  function primeroDia() {
-    return new Date(year, month, 1).toISOString().slice(0, 10)
-  }
-  function ultimoDia() {
-    return new Date(year, month + 1, 0).toISOString().slice(0, 10)
-  }
-
+  // Citas del mes del calendario. La respuesta se guarda con su clave y solo se
+  // muestra si coincide con el mes actual: al navegar rápido, una respuesta
+  // tardía de otro mes no se pinta encima. "cargando" se deriva (sin setState
+  // síncrono en el efecto) y el rango se arma sin pasar por UTC (rangoDelMes).
+  const claveMes = `${medicoId}|${year}-${month}`
+  const [resultadoMes, setResultadoMes] = useState<{ clave: string; citas: CitaAdmin[] } | null>(null)
   useEffect(() => {
-    setCargando(true)
-    getCitasAdmin({ medico_id: medicoId, desde: primeroDia(), hasta: ultimoDia() })
-      .then(setCitas)
-      .finally(() => setCargando(false))
-  }, [medicoId, year, month])
+    const [desde, hasta] = rangoDelMes(year, month)
+    let vigente = true
+    getCitasAdmin({ medico_id: medicoId, desde, hasta })
+      .then(citas => { if (vigente) setResultadoMes({ clave: claveMes, citas }) })
+      .catch(() => { if (vigente) setResultadoMes({ clave: claveMes, citas: [] }) })
+    return () => { vigente = false }
+  }, [claveMes, medicoId, year, month])
+  const citas = resultadoMes?.clave === claveMes ? resultadoMes.citas : []
+  const cargando = resultadoMes?.clave !== claveMes
 
   function navMes(delta: number) {
     const d = new Date(year, month + delta, 1)

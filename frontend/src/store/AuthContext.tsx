@@ -1,33 +1,20 @@
-import { createContext, useState, useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { LoginCredentials, AuthResult } from '../types';
 import type { AfiliadoAuth } from '../features/auth/services/authService';
 import * as authService from '../features/auth/services/authService';
 import {
-  EVENTO_SESION_EXPIRADA, limpiarSesion, tokenDe, tokenVencido, type TipoSesion,
+  EVENTO_SESION_EXPIRADA, limpiarSesion, usuarioGuardado, type TipoSesion,
 } from '../api/session';
-
-interface AuthContextType {
-  usuario: AfiliadoAuth | null;
-  loading: boolean;
-  login: (credentials: LoginCredentials) => Promise<AuthResult<AfiliadoAuth>>;
-  logout: () => void;
-}
-
-export const AuthContext = createContext<AuthContextType | null>(null);
+import { AuthContext } from './authContexto';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [usuario, setUsuario] = useState<AfiliadoAuth | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Sesión restaurada en el primer render (localStorage es síncrono): sin efecto
+  // ni pantalla de "cargando". Un token vencido no se restaura.
+  const [usuario, setUsuario] = useState<AfiliadoAuth | null>(() => usuarioGuardado<AfiliadoAuth>('afiliado'));
 
   useEffect(() => {
-    const guardado = localStorage.getItem('usuario');
-    // No restaurar una sesión cuyo token ya expiró (la interfaz parecería con sesión)
-    if (guardado && !tokenVencido(tokenDe('afiliado'))) {
-      setUsuario(JSON.parse(guardado));
-    } else {
-      limpiarSesion('afiliado');
-    }
-    setLoading(false);
+    // Restos de una sesión vencida: se borran del almacenamiento (sistema externo)
+    if (!usuarioGuardado('afiliado')) limpiarSesion('afiliado');
 
     // El apiClient avisa cuando el backend responde 401 (token vencido o revocado)
     function alExpirar(e: Event) {
@@ -53,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ usuario, loading, login, logout }}>
+    <AuthContext.Provider value={{ usuario, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

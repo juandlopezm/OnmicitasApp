@@ -1,4 +1,5 @@
 import { api } from '../../../api/apiClient'
+import type { ApiDiaNoHabil, ApiHorario, ApiJornada, ApiMedico } from '../../../api/contratos'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -56,7 +57,7 @@ export const formatFechaCorta = (iso: string) => {
 // ── Médicos ────────────────────────────────────────────────────────────────
 
 export async function getMedicosAdmin(): Promise<MedicoAdmin[]> {
-  const data = await api.get<any[]>('/api/medicos')
+  const data = await api.get<ApiMedico[]>('/api/medicos')
   return data.map(m => ({
     id: String(m.id),
     nombres: m.nombres,
@@ -72,8 +73,8 @@ export async function getMedicosAdmin(): Promise<MedicoAdmin[]> {
 // ── Jornadas ───────────────────────────────────────────────────────────────
 
 export async function getJornadasMedico(medicoId: string): Promise<JornadaAdmin[]> {
-  const data = await api.get<any>(`/api/medicos/${medicoId}`)
-  return (data.jornadas ?? []).map((j: any) => ({
+  const data = await api.get<ApiMedico>(`/api/medicos/${medicoId}`)
+  return (data.jornadas ?? []).map((j: ApiJornada) => ({
     id: String(j.id),
     medicoId: String(j.medico_id),
     sedeId: String(j.sede_id),
@@ -88,7 +89,7 @@ export async function agregarJornada(
   medicoId: string,
   jornada: { sedeId: string; diaSemana: number; horaInicio: string; horaFin: string; duracionCitaMin: number }
 ): Promise<JornadaAdmin> {
-  const data = await api.post<any>(`/api/admin/medicos/${medicoId}/jornadas`, {
+  const data = await api.post<ApiJornada>(`/api/admin/medicos/${medicoId}/jornadas`, {
     sede_id:           Number(jornada.sedeId),
     dia_semana:        jornada.diaSemana,
     hora_inicio:       jornada.horaInicio,
@@ -113,7 +114,7 @@ export async function eliminarJornada(medicoId: string, jornadaId: string): Prom
 // ── Horarios / Slots ───────────────────────────────────────────────────────
 
 export async function getHorariosAdmin(medicoId: string): Promise<HorarioAdmin[]> {
-  const data = await api.get<any[]>(`/api/admin/horarios?medico_id=${medicoId}`)
+  const data = await api.get<ApiHorario[]>(`/api/admin/horarios?medico_id=${medicoId}`)
   return data.map(h => ({
     id: String(h.id),
     medicoId: String(h.medico_id),
@@ -149,7 +150,7 @@ export async function eliminarHorario(horarioId: string): Promise<void> {
 // ── Días no hábiles ────────────────────────────────────────────────────────
 
 export async function getDiasNoHabiles(): Promise<DiaNoHabilAdmin[]> {
-  const data = await api.get<any[]>('/api/admin/horarios/dias-no-habiles')
+  const data = await api.get<ApiDiaNoHabil[]>('/api/admin/horarios/dias-no-habiles')
   return data.map(d => ({
     id: String(d.id),
     fecha: d.fecha,
@@ -158,7 +159,7 @@ export async function getDiasNoHabiles(): Promise<DiaNoHabilAdmin[]> {
 }
 
 export async function agregarDiaNoHabil(fecha: string, descripcion: string): Promise<DiaNoHabilAdmin> {
-  const data = await api.post<any>('/api/admin/horarios/dias-no-habiles', { fecha, descripcion })
+  const data = await api.post<ApiDiaNoHabil>('/api/admin/horarios/dias-no-habiles', { fecha, descripcion })
   return { id: String(data.id), fecha: data.fecha, descripcion: data.descripcion ?? '' }
 }
 

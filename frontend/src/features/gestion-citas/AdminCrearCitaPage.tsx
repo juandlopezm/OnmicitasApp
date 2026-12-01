@@ -47,7 +47,6 @@ export function AdminCrearCitaPage() {
   const [afiliados, setAfiliados] = useState<Afiliado[]>([])
   const [especialidades, setEspecialidades] = useState<Especialidad[]>([])
   const [medicos, setMedicos] = useState<Medico[]>([])
-  const [horarios, setHorarios] = useState<HorarioDisponible[]>([])
   const [sedes, setSedes] = useState<Sede[]>([])
   const [busquedaAfiliado, setBusquedaAfiliado] = useState('')
 
@@ -71,14 +70,21 @@ export function AdminCrearCitaPage() {
     if (estado.especialidadId) getMedicosByEspecialidad(estado.especialidadId).then(setMedicos)
   }, [estado.especialidadId])
 
+  // Horarios del médico en la fecha (endpoint de admin: sin la regla de anticipación).
+  // La respuesta se guarda con su clave médico|fecha y solo se muestra si coincide con
+  // la selección actual: una respuesta tardía de otra fecha nunca se mezcla.
+  const claveHorarios = estado.medicoId && estado.fecha ? `${estado.medicoId}|${estado.fecha}` : ''
+  const [resultadoHorarios, setResultadoHorarios] = useState<{ clave: string; horarios: HorarioDisponible[] } | null>(null)
   useEffect(() => {
-    if (estado.medicoId && estado.fecha) {
-      // Admin usa endpoint propio: @admin_required, sin filtro 24h
-      getHorariosAdmin(estado.medicoId, estado.fecha).then(setHorarios)
-    } else {
-      setHorarios([])
-    }
-  }, [estado.medicoId, estado.fecha])
+    if (!claveHorarios) return
+    let vigente = true
+    getHorariosAdmin(estado.medicoId, estado.fecha)
+      .then(horarios => { if (vigente) setResultadoHorarios({ clave: claveHorarios, horarios }) })
+      .catch(() => { if (vigente) setResultadoHorarios({ clave: claveHorarios, horarios: [] }) })
+    return () => { vigente = false }
+  }, [claveHorarios, estado.medicoId, estado.fecha])
+  const horarios = resultadoHorarios?.clave === claveHorarios ? resultadoHorarios.horarios : []
+  const cargandoHorarios = !!claveHorarios && resultadoHorarios?.clave !== claveHorarios
 
   useEffect(() => { getSedes().then(setSedes) }, [])
 
@@ -281,7 +287,9 @@ export function AdminCrearCitaPage() {
                 {estado.fecha && (
                   <div className="flex flex-col gap-2">
                     <label className="text-sm font-medium">Horarios disponibles</label>
-                    {horarios.length === 0 ? (
+                    {cargandoHorarios ? (
+                      <p className="text-sm text-muted-foreground">Cargando horarios…</p>
+                    ) : horarios.length === 0 ? (
                       <p className="text-sm text-muted-foreground">No hay horarios disponibles para esta fecha.</p>
                     ) : (
                       <div className="horario-grid">

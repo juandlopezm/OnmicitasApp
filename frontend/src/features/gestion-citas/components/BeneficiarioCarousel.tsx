@@ -2,15 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getMiPerfil } from '../../gestion-afiliados/services/afiliadosService'
 import type { Afiliado } from '../../../types'
-import type { AfiliadoAuth } from '../../auth/services/authService'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CalendarPlus, User, ChevronRight, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-
-interface Props {
-  usuario: AfiliadoAuth
-}
 
 function initials(nombres: string, apellidos: string) {
   const a = nombres.trim().charAt(0).toUpperCase()
@@ -30,7 +25,8 @@ function avatarColor(id: string) {
   return palette[Number(id) % palette.length]
 }
 
-export function BeneficiarioCarousel(_: Props) {
+/** Perfil y beneficiarios del afiliado con sesión: carga sus propios datos. */
+export function BeneficiarioCarousel() {
   const navigate = useNavigate()
 
   const [miPerfil, setMiPerfil] = useState<Afiliado | null>(null)

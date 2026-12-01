@@ -47,6 +47,17 @@ export function fechaMinimaReservable(horasAnticipacion: number): string {
   return fechaEnColombia(new Date(Date.now() + horasAnticipacion * 60 * 60 * 1000))
 }
 
+/**
+ * Primer y último día de un mes ('YYYY-MM-DD'), con `mes` de 0 a 11 como en Date.
+ * Se arma el texto directamente: convertir una medianoche local con toISOString()
+ * pasa a UTC y, en zonas horarias positivas, devuelve el día anterior.
+ */
+export function rangoDelMes(anio: number, mes: number): [string, string] {
+  const mm = String(mes + 1).padStart(2, '0')
+  const ultimo = new Date(anio, mes + 1, 0).getDate()  // día 0 del mes siguiente = último de este
+  return [`${anio}-${mm}-01`, `${anio}-${mm}-${String(ultimo).padStart(2, '0')}`]
+}
+
 export function obtenerFechaEnDias(n: number): string {
   const d = new Date()
   d.setDate(d.getDate() + n)

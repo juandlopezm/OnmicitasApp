@@ -9,6 +9,7 @@ import {
   CalendarDays, Stethoscope, MapPin, ClipboardList, ExternalLink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { rangoDelMes } from '../../utils/dateUtils'
 import {
   getMedicos, getSedes, getEspecialidades, getCitasAdmin,
   crearMedico, actualizarMedico, eliminarMedico,
@@ -69,24 +70,24 @@ function CalendarioFullPage({
   const hoy = new Date()
   const [year, setYear]   = useState(hoy.getFullYear())
   const [month, setMonth] = useState(hoy.getMonth())   // 0-based
-  const [citas, setCitas] = useState<CitaAdmin[]>([])
-  const [cargando, setCargando] = useState(false)
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null)
 
-  // Rango del mes
-  function primeroDia() {
-    return new Date(year, month, 1).toISOString().slice(0, 10)
-  }
-  function ultimoDia() {
-    return new Date(year, month + 1, 0).toISOString().slice(0, 10)
-  }
-
+  // Citas del mes del calendario. La respuesta se guarda con su clave y solo se
+  // muestra si coincide con el mes actual: al navegar rápido, una respuesta
+  // tardía de otro mes no se pinta encima. "cargando" se deriva (sin setState
+  // síncrono en el efecto) y el rango se arma sin pasar por UTC (rangoDelMes).
+  const claveMes = `${year}-${month}`
+  const [resultadoMes, setResultadoMes] = useState<{ clave: string; citas: CitaAdmin[] } | null>(null)
   useEffect(() => {
-    setCargando(true)
-    getCitasAdmin({ desde: primeroDia(), hasta: ultimoDia() })
-      .then(setCitas)
-      .finally(() => setCargando(false))
-  }, [year, month])
+    const [desde, hasta] = rangoDelMes(year, month)
+    let vigente = true
+    getCitasAdmin({ desde, hasta })
+      .then(citas => { if (vigente) setResultadoMes({ clave: claveMes, citas }) })
+      .catch(() => { if (vigente) setResultadoMes({ clave: claveMes, citas: [] }) })
+    return () => { vigente = false }
+  }, [claveMes, year, month])
+  const citas = resultadoMes?.clave === claveMes ? resultadoMes.citas : []
+  const cargando = resultadoMes?.clave !== claveMes
 
   function navMes(delta: number) {
     const d = new Date(year, month + delta, 1)
@@ -506,7 +507,7 @@ function TabSedes({
         setSedes(prev => prev.map(s => s.id === editId ? updated : s))
         setEditId(null)
       } else {
-        const nueva = await crearSede(payload as any)
+        const nueva = await crearSede(payload)
         setSedes(prev => [...prev, nueva])
         setShowForm(false)
       }

@@ -2,9 +2,8 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { useAdminAuth } from '../features/auth/hooks/useAdminAuth';
 
 export function AdminPrivateRoute() {
-  const { adminUsuario, loading } = useAdminAuth();
-
-  if (loading) return null;
+  // La sesión ya está restaurada desde el primer render (AdminAuthProvider)
+  const { adminUsuario } = useAdminAuth();
   if (!adminUsuario) return <Navigate to="/admin" replace />;
   return <Outlet />;
 }

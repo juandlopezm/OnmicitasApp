@@ -41,6 +41,22 @@ export function tokenVencido(token: string | null): boolean {
   }
 }
 
+/**
+ * Usuario de una sesión guardada y todavía vigente, o null. Es síncrono
+ * (localStorage), así que los contextos lo usan como estado inicial: la sesión
+ * existe desde el primer render, sin efecto ni pantalla de "cargando".
+ * Un dato corrupto en localStorage cuenta como "sin sesión", no rompe la app.
+ */
+export function usuarioGuardado<T>(tipo: TipoSesion): T | null {
+  const guardado = localStorage.getItem(CLAVES[tipo].usuario);
+  if (!guardado || tokenVencido(tokenDe(tipo))) return null;
+  try {
+    return JSON.parse(guardado) as T;
+  } catch {
+    return null;
+  }
+}
+
 /** Cierra la sesión porque el backend rechazó el token (401: vencido o revocado). */
 export function expirarSesion(tipo: TipoSesion): void {
   limpiarSesion(tipo);

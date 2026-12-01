@@ -12,7 +12,7 @@ import {
   getMedicosByEspecialidad,
   getHorariosDisponibles,
   getSedes,
-  getCitasByUsuario,
+  getMisCitas,
 } from './services/citasService'
 import { getMisBeneficiarios } from '../gestion-afiliados/services/afiliadosService'
 import { fechaEnDiasColombia, fechaMinimaReservable, formatearFecha, formatearHora } from '../../utils/dateUtils'
@@ -84,7 +84,7 @@ export function CrearCitaPage() {
     getMisBeneficiarios().then(setBeneficiarios).catch(() => {})
   }, [])
   useEffect(() => {
-    if (usuario) getCitasByUsuario(usuario.id).then(setCitasActivas).catch(() => {})
+    if (usuario) getMisCitas().then(setCitasActivas).catch(() => {})
   }, [usuario])
 
   function handleSeleccionarEspecialidad(esp: Especialidad) {

@@ -6,7 +6,7 @@ import { BeneficiarioCarousel } from './components/BeneficiarioCarousel'
 import { Navbar } from '../../layout/Navbar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { getCitasByUsuario } from './services/citasService'
+import { getMisCitas } from './services/citasService'
 import type { Cita } from '../../types'
 import { CalendarPlus, ClipboardList } from 'lucide-react'
 
@@ -17,7 +17,7 @@ export function DashboardPage() {
 
   useEffect(() => {
     if (!usuario) return
-    getCitasByUsuario(usuario.id)
+    getMisCitas()
       .then(data => { setCitas(data) })
       .catch(() => {})
       .finally(() => { setCargando(false) })
@@ -68,7 +68,7 @@ export function DashboardPage() {
         </div>
 
         {/* Grupo familiar — carousel de beneficiarios */}
-        {usuario && <BeneficiarioCarousel usuario={usuario} />}
+        {usuario && <BeneficiarioCarousel />}
 
         {/* Recent appointments */}
         <div>

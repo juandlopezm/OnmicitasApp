@@ -1,4 +1,5 @@
 import { api } from '../../../api/apiClient'
+import type { ApiCita, ApiEspecialidad, ApiJornada, ApiMedico, ApiSede } from '../../../api/contratos'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -70,7 +71,7 @@ export const formatFecha = (iso: string) => {
 
 // ── Médicos ────────────────────────────────────────────────────────────────
 
-function mapMedico(m: any): MedicoAdmin {
+function mapMedico(m: ApiMedico): MedicoAdmin {
   return {
     id: String(m.id),
     nombres: m.nombres,
@@ -84,7 +85,7 @@ function mapMedico(m: any): MedicoAdmin {
   }
 }
 
-function mapJornada(j: any): JornadaAdmin {
+function mapJornada(j: ApiJornada): JornadaAdmin {
   return {
     id: String(j.id),
     medicoId: String(j.medico_id),
@@ -97,19 +98,19 @@ function mapJornada(j: any): JornadaAdmin {
 }
 
 export async function getMedicos(): Promise<MedicoAdmin[]> {
-  const data = await api.get<any[]>('/api/medicos')
+  const data = await api.get<ApiMedico[]>('/api/medicos')
   return data.map(mapMedico)
 }
 
 export async function getMedicoDetalle(id: string): Promise<MedicoAdmin> {
-  const data = await api.get<any>(`/api/medicos/${id}`)
+  const data = await api.get<ApiMedico>(`/api/medicos/${id}`)
   return mapMedico(data)
 }
 
 export async function crearMedico(body: {
   nombres: string; apellidos: string; registro_medico: string; especialidad_id: number
 }): Promise<MedicoAdmin> {
-  const data = await api.post<any>('/api/admin/medicos', body)
+  const data = await api.post<ApiMedico>('/api/admin/medicos', body)
   return mapMedico(data)
 }
 
@@ -117,7 +118,7 @@ export async function actualizarMedico(id: string, body: Partial<{
   nombres: string; apellidos: string; registro_medico: string
   especialidad_id: number; activo: boolean
 }>): Promise<MedicoAdmin> {
-  const data = await api.put<any>(`/api/admin/medicos/${id}`, body)
+  const data = await api.put<ApiMedico>(`/api/admin/medicos/${id}`, body)
   return mapMedico(data)
 }
 
@@ -131,7 +132,7 @@ export async function agregarJornada(
   medicoId: string,
   j: { sedeId: string; diaSemana: number; horaInicio: string; horaFin: string; duracionCitaMin: number }
 ): Promise<JornadaAdmin> {
-  const data = await api.post<any>(`/api/admin/medicos/${medicoId}/jornadas`, {
+  const data = await api.post<ApiJornada>(`/api/admin/medicos/${medicoId}/jornadas`, {
     sede_id: Number(j.sedeId),
     dia_semana: j.diaSemana,
     hora_inicio: j.horaInicio,
@@ -147,7 +148,7 @@ export async function eliminarJornada(medicoId: string, jornadaId: string): Prom
 
 // ── Sedes ──────────────────────────────────────────────────────────────────
 
-function mapSede(s: any): SedeAdmin {
+function mapSede(s: ApiSede): SedeAdmin {
   return {
     id: String(s.id),
     nombre: s.nombre,
@@ -160,15 +161,16 @@ function mapSede(s: any): SedeAdmin {
 }
 
 export async function getSedes(): Promise<SedeAdmin[]> {
-  const data = await api.get<any[]>('/api/sedes')
+  const data = await api.get<ApiSede[]>('/api/sedes')
   return data.map(mapSede)
 }
 
 export async function crearSede(body: {
   nombre: string; ciudad: string; direccion: string
-  hora_apertura?: string; hora_cierre?: string
+  // null = sin horario (el backend acepta HoraOpcional = None)
+  hora_apertura?: string | null; hora_cierre?: string | null
 }): Promise<SedeAdmin> {
-  const data = await api.post<any>('/api/admin/sedes', body)
+  const data = await api.post<ApiSede>('/api/admin/sedes', body)
   return mapSede(data)
 }
 
@@ -176,7 +178,7 @@ export async function actualizarSede(id: string, body: Partial<{
   nombre: string; ciudad: string; direccion: string; activa: boolean
   hora_apertura: string | null; hora_cierre: string | null
 }>): Promise<SedeAdmin> {
-  const data = await api.put<any>(`/api/admin/sedes/${id}`, body)
+  const data = await api.put<ApiSede>(`/api/admin/sedes/${id}`, body)
   return mapSede(data)
 }
 
@@ -186,7 +188,7 @@ export async function eliminarSede(id: string): Promise<void> {
 
 // ── Especialidades ─────────────────────────────────────────────────────────
 
-function mapEsp(e: any): EspecialidadAdmin {
+function mapEsp(e: ApiEspecialidad): EspecialidadAdmin {
   return {
     id: String(e.id),
     nombre: e.nombre,
@@ -198,21 +200,21 @@ function mapEsp(e: any): EspecialidadAdmin {
 }
 
 export async function getEspecialidades(): Promise<EspecialidadAdmin[]> {
-  const data = await api.get<any[]>('/api/especialidades')
+  const data = await api.get<ApiEspecialidad[]>('/api/especialidades')
   return data.map(mapEsp)
 }
 
 export async function crearEspecialidad(body: {
   nombre: string; descripcion: string; duracion_min: number; modalidad: string
 }): Promise<EspecialidadAdmin> {
-  const data = await api.post<any>('/api/admin/especialidades', body)
+  const data = await api.post<ApiEspecialidad>('/api/admin/especialidades', body)
   return mapEsp(data)
 }
 
 export async function actualizarEspecialidad(id: string, body: Partial<{
   nombre: string; descripcion: string; activa: boolean; duracion_min: number; modalidad: string
 }>): Promise<EspecialidadAdmin> {
-  const data = await api.put<any>(`/api/admin/especialidades/${id}`, body)
+  const data = await api.put<ApiEspecialidad>(`/api/admin/especialidades/${id}`, body)
   return mapEsp(data)
 }
 
@@ -222,7 +224,7 @@ export async function eliminarEspecialidad(id: string): Promise<void> {
 
 // ── Citas (para calendario y detalle médico) ───────────────────────────────
 
-function mapCita(c: any): CitaAdmin {
+function mapCita(c: ApiCita): CitaAdmin {
   return {
     id: String(c.id),
     afiliadoId: String(c.afiliado_id),
@@ -247,6 +249,6 @@ export async function getCitasAdmin(params: {
   if (params.desde) qs.set('desde', params.desde)
   if (params.hasta) qs.set('hasta', params.hasta)
   if (params.estado) qs.set('estado', params.estado)
-  const data = await api.get<any[]>(`/api/admin/citas?${qs.toString()}`)
+  const data = await api.get<ApiCita[]>(`/api/admin/citas?${qs.toString()}`)
   return data.map(mapCita)
 }

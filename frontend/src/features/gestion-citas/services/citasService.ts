@@ -1,5 +1,6 @@
 import type { Cita, Especialidad, HorarioDisponible, Medico, NuevaCita, Sede } from '../../../types';
 import { api } from '../../../api/apiClient';
+import type { ApiCita } from '../../../api/contratos';
 
 // ── Catálogos ──────────────────────────────────────────────────────────────
 
@@ -63,26 +64,7 @@ export async function getHorariosAdmin(
 
 // ── Citas ──────────────────────────────────────────────────────────────────
 
-interface BackendCita {
-  id: number;
-  afiliado_id: number;
-  beneficiario_id: number | null;
-  paciente_nombre: string | null;
-  medico_id: number;
-  medico_nombre: string;
-  especialidad_id: number;
-  especialidad_nombre: string;
-  sede_id: number;
-  sede_nombre: string;
-  horario_id: number;
-  fecha: string;
-  hora_inicio: string;
-  hora_fin: string | null;
-  estado: string;
-  canal: string;
-}
-
-function mapCita(c: BackendCita): Cita {
+function mapCita(c: ApiCita): Cita {
   return {
     id: String(c.id),
     usuarioId: String(c.afiliado_id),
@@ -105,7 +87,7 @@ export async function crearCita(
   _usuarioId: string,
   nuevaCita: NuevaCita & { beneficiarioId?: string }
 ): Promise<Cita> {
-  const data = await api.post<BackendCita>('/api/citas', {
+  const data = await api.post<ApiCita>('/api/citas', {
     horario_id: Number(nuevaCita.horarioId),
     especialidad_id: Number(nuevaCita.especialidadId),
     sede_id: Number(nuevaCita.sedeId),
@@ -128,7 +110,7 @@ export async function crearCitaAdmin(datos: {
   notas?: string;
 }): Promise<{ ok: boolean; cita?: Cita; error?: string }> {
   try {
-    const data = await api.post<BackendCita>('/api/admin/citas', {
+    const data = await api.post<ApiCita>('/api/admin/citas', {
       afiliado_id:        Number(datos.afiliadoId),
       horario_id:         Number(datos.horarioId),
       especialidad_id:    Number(datos.especialidadId),
@@ -144,18 +126,19 @@ export async function crearCitaAdmin(datos: {
   }
 }
 
-export async function getCitasByUsuario(_usuarioId: string): Promise<Cita[]> {
-  const data = await api.get<BackendCita[]>('/api/citas/mis-citas');
+/** Citas activas del afiliado con sesión: el backend lo identifica por su token. */
+export async function getMisCitas(): Promise<Cita[]> {
+  const data = await api.get<ApiCita[]>('/api/citas/mis-citas');
   return data.map(mapCita);
 }
 
 export async function getHistorial(): Promise<Cita[]> {
-  const data = await api.get<BackendCita[]>('/api/citas/historial');
+  const data = await api.get<ApiCita[]>('/api/citas/historial');
   return data.map(mapCita);
 }
 
 export async function getAllCitas(): Promise<Cita[]> {
-  const data = await api.get<BackendCita[]>('/api/admin/citas');
+  const data = await api.get<ApiCita[]>('/api/admin/citas');
   return data.map(mapCita);
 }
 
@@ -169,7 +152,7 @@ export async function getCitasPagina(filtros: {
   const qs = new URLSearchParams({ pagina: String(filtros.pagina), limite: String(filtros.limite) });
   if (filtros.busqueda?.trim()) qs.set('q', filtros.busqueda.trim());
   if (filtros.estado) qs.set('estado', filtros.estado);
-  const { datos, total } = await api.getPagina<BackendCita>(`/api/admin/citas?${qs.toString()}`);
+  const { datos, total } = await api.getPagina<ApiCita>(`/api/admin/citas?${qs.toString()}`);
   return { citas: datos.map(mapCita), total };
 }
 
