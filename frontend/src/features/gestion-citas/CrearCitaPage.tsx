@@ -17,6 +17,7 @@ import {
 import { getMisBeneficiarios } from '../gestion-afiliados/services/afiliadosService'
 import { fechaEnDiasColombia, fechaMinimaReservable, formatearFecha, formatearHora } from '../../utils/dateUtils'
 import { useReglasCitas } from '../../hooks/useReglasCitas'
+import { UnirseListaEspera } from '../lista-espera/components/UnirseListaEspera'
 import type { Afiliado, Cita, Especialidad, HorarioDisponible, Medico, Sede } from '../../types'
 import { CheckCircle2, Users, AlertTriangle } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -39,7 +40,6 @@ export function CrearCitaPage() {
 
   const [especialidades, setEspecialidades] = useState<Especialidad[]>([])
   const [medicos, setMedicos] = useState<Medico[]>([])
-  const [horarios, setHorarios] = useState<HorarioDisponible[]>([])
   const [sedes, setSedes] = useState<Sede[]>([])
   const [beneficiarios, setBeneficiarios] = useState<Afiliado[]>([])
   const [citasActivas, setCitasActivas] = useState<Cita[]>([])
@@ -55,19 +55,28 @@ export function CrearCitaPage() {
   useEffect(() => {
     if (estado.especialidadId) getMedicosByEspecialidad(estado.especialidadId).then(setMedicos)
   }, [estado.especialidadId])
-  const [horariosError, setHorariosError] = useState<string | null>(null)
+  // Horarios del médico en la fecha elegida. Cada respuesta se guarda con la
+  // clave (médico|fecha) que la pidió y solo se muestra si coincide con la
+  // selección actual: una respuesta tardía de otra fecha nunca se mezcla, y no
+  // hace falta vaciar el estado dentro del efecto.
+  const claveHorarios = estado.medicoId && estado.fecha ? `${estado.medicoId}|${estado.fecha}` : ''
+  const [resultadoHorarios, setResultadoHorarios] = useState<{
+    clave: string; horarios: HorarioDisponible[]; error: string | null
+  } | null>(null)
 
   useEffect(() => {
-    if (estado.medicoId && estado.fecha) {
-      setHorariosError(null)
-      getHorariosDisponibles(estado.medicoId, estado.fecha)
-        .then(setHorarios)
-        .catch((e: Error) => { setHorarios([]); setHorariosError(e.message) })
-    } else {
-      setHorarios([])
-      setHorariosError(null)
-    }
-  }, [estado.medicoId, estado.fecha])
+    if (!claveHorarios) return
+    let vigente = true
+    getHorariosDisponibles(estado.medicoId, estado.fecha)
+      .then(horarios => { if (vigente) setResultadoHorarios({ clave: claveHorarios, horarios, error: null }) })
+      .catch((e: Error) => { if (vigente) setResultadoHorarios({ clave: claveHorarios, horarios: [], error: e.message }) })
+    return () => { vigente = false }
+  }, [claveHorarios, estado.medicoId, estado.fecha])
+
+  const resultadoVigente = resultadoHorarios?.clave === claveHorarios ? resultadoHorarios : null
+  const horarios = resultadoVigente?.horarios ?? []
+  const horariosError = resultadoVigente?.error ?? null
+  const cargandoHorarios = !!claveHorarios && !resultadoVigente
   useEffect(() => { getSedes().then(setSedes) }, [])
 
   // Cargar beneficiarios y citas activas para el selector de paciente y la validación de duplicados
@@ -314,7 +323,9 @@ export function CrearCitaPage() {
                 {estado.fecha && (
                   <div className="flex flex-col gap-2">
                     <label className="text-sm font-medium">Horarios disponibles</label>
-                    {horariosError ? (
+                    {cargandoHorarios ? (
+                      <p className="text-sm text-muted-foreground">Cargando horarios…</p>
+                    ) : horariosError ? (
                       <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">
                         {horariosError}
                       </p>
@@ -347,6 +358,18 @@ export function CrearCitaPage() {
                       </div>
                     )}
                   </div>
+                )}
+
+                {/* Lista de espera: destacada cuando la fecha elegida no tiene horarios */}
+                {especialidadSel && (
+                  <UnirseListaEspera
+                    key={`${especialidadSel.id}-${estado.beneficiarioId}`}
+                    especialidad={{ id: especialidadSel.id, nombre: especialidadSel.nombre }}
+                    medico={medicoSel ? { id: medicoSel.id, nombre: medicoSel.nombre } : undefined}
+                    beneficiarioId={estado.beneficiarioId || undefined}
+                    pacienteTexto={pacienteTexto}
+                    destacado={!!estado.fecha && !cargandoHorarios && !horariosError && horarios.length === 0}
+                  />
                 )}
 
                 {/* Sede — auto-seleccionada del horario */}

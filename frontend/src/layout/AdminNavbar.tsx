@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../features/auth/hooks/useAdminAuth'
 import { Button } from '@/components/ui/button'
-import { Shield, Users, CalendarDays, CalendarClock, LayoutDashboard, LogOut, Stethoscope, BarChart3 } from 'lucide-react'
+import { Shield, Users, CalendarDays, CalendarClock, LayoutDashboard, LogOut, Stethoscope, BarChart3, Hourglass } from 'lucide-react'
 
 export function AdminNavbar() {
   const { adminUsuario, logout } = useAdminAuth()
@@ -51,6 +51,12 @@ export function AdminNavbar() {
             <Link to="/admin/horarios">
               <CalendarClock className="size-3.5 mr-1.5" />
               Horarios
+            </Link>
+          </Button>
+          <Button variant="ghost" size="sm" asChild>
+            <Link to="/admin/lista-espera">
+              <Hourglass className="size-3.5 mr-1.5" />
+              Lista de espera
             </Link>
           </Button>
           <Button variant="ghost" size="sm" asChild>

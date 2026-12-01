@@ -21,5 +21,6 @@ def reglas():
         "dias_maximos_agendar": settings.CITAS_DIAS_MAXIMOS_AGENDAR,
         "dias_maximos_reagendar": settings.CITAS_DIAS_MAXIMOS_REAGENDAR,
         "recordatorio_horas_antes": settings.RECORDATORIO_HORAS_ANTES,
+        "lista_espera_dias_maximos": settings.LISTA_ESPERA_DIAS_MAXIMOS,
         "zona_horaria": settings.TIMEZONE,
     }

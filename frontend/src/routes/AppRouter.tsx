@@ -22,6 +22,9 @@ import { AfiliadosListPage } from '../features/gestion-afiliados/AfiliadosListPa
 import { CrearAfiliadoPage } from '../features/gestion-afiliados/CrearAfiliadoPage';
 import { EditarAfiliadoPage } from '../features/gestion-afiliados/EditarAfiliadoPage';
 import { PerfilPage } from '../features/gestion-afiliados/PerfilPage';
+// lista de espera (ADR-0002)
+import { OfertaPage } from '../features/lista-espera/OfertaPage';
+import { AdminListaEsperaPage } from '../features/lista-espera/AdminListaEsperaPage';
 
 // Indicadores: carga bajo demanda. Recharts (~100 KB gzip) solo lo descarga
 // quien abre el dashboard, no los pacientes.
@@ -40,6 +43,8 @@ export function AppRouter() {
         {/* Rutas públicas de pacientes */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        {/* Oferta de la lista de espera: se abre desde el enlace del mensaje, sin sesión */}
+        <Route path="/oferta/:token" element={<OfertaPage />} />
 
         {/* Rutas protegidas de pacientes */}
         <Route element={<PrivateRoute />}>
@@ -64,6 +69,7 @@ export function AppRouter() {
           <Route path="/admin/medicos" element={<AdminMedicosPage />} />
           <Route path="/admin/medicos/:id" element={<AdminMedicoDetallePage />} />
           <Route path="/admin/horarios" element={<AdminHorariosPage />} />
+          <Route path="/admin/lista-espera" element={<AdminListaEsperaPage />} />
           <Route
             path="/admin/indicadores"
             element={<Suspense fallback={<Cargando />}><IndicadoresPage /></Suspense>}

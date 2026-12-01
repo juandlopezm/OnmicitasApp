@@ -6,6 +6,7 @@ import { ReagendarModal } from './components/ReagendarModal'
 import { PacienteFiltro, filtrarCitasPorPaciente } from './components/PacienteFiltro'
 import type { FiltroPaciente } from './components/PacienteFiltro'
 import { Navbar } from '../../layout/Navbar'
+import { MisSolicitudes } from '../lista-espera/components/MisSolicitudes'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { getCitasByUsuario, getHistorial } from './services/citasService'
@@ -94,6 +95,11 @@ export function CitasPage() {
               Nueva Cita
             </Link>
           </Button>
+        </div>
+
+        {/* Lista de espera (solo aparece si el paciente se ha anotado alguna vez) */}
+        <div className="mb-6 empty:hidden">
+          <MisSolicitudes />
         </div>
 
         {/* Tabs */}

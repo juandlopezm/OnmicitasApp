@@ -74,7 +74,7 @@ def test_endpoint_reglas_publica_los_valores(monkeypatch):
     assert r.status_code == 200
     assert r.json() == {
         "anticipacion_minima_horas": 12, "dias_maximos_agendar": 60, "dias_maximos_reagendar": 7,
-        "recordatorio_horas_antes": 24, "zona_horaria": "America/Bogota",
+        "recordatorio_horas_antes": 24, "lista_espera_dias_maximos": 60, "zona_horaria": "America/Bogota",
     }
 
 

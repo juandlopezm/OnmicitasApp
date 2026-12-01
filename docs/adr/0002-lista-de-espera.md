@@ -165,7 +165,11 @@ WhatsApp. El token de un solo uso limita el alcance a esa oferta.
       asignador con candado de réplica única, ofertas (ver / aceptar / rechazar),
       plantilla `cita.cupo_ofrecido` en notification-service, rutas y límites en Kong,
       pruebas (incluido el contrato appointment → notification de punta a punta).
-- [ ] Entrega 2 — frontend.
+- [x] **Entrega 2 — frontend:** "Avísame si se libera un cupo" en Agendar cita (destacado
+      cuando la fecha no tiene horarios), "Lista de espera" en Mis citas, página pública
+      `/oferta/:token` (cuenta regresiva, aceptar / no me sirve, todos los estados) y
+      `/admin/lista-espera` (orden de atención, prioridad en línea, historial de ofertas,
+      anotar afiliado). El rango máximo llega de `GET /api/citas/reglas`.
 - [ ] Entrega 3 — indicadores en el dashboard.
 - [ ] Verificar con PostgreSQL real: `FOR UPDATE SKIP LOCKED` del candado y de las ofertas
       (en SQLite, usado en las pruebas, no tiene efecto).
