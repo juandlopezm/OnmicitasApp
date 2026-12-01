@@ -11,8 +11,8 @@ from src.config.settings import settings
 from src.models.lista_espera import OfertaCupo, SolicitudEspera
 from src.repositories.lista_espera_repository import ListaEsperaRepository
 from src.schemas_lista_espera import SolicitudCrear
-from src.services import scheduling_service as agenda
-from src.services.scheduling_service import validar_paciente
+from src.services.citas import reglas
+from src.services.citas.pacientes import validar_paciente
 
 
 def _nombre(persona: dict) -> str:
@@ -28,7 +28,7 @@ class ListaEsperaService:
 
     def crear(self, afiliado_id: int, datos: SolicitudCrear, *, prioridad: int = 0,
               creado_por: str = "paciente") -> SolicitudEspera:
-        hoy = agenda.ahora().date()
+        hoy = reglas.ahora().date()
         if datos.desde < hoy:
             raise HTTPException(status_code=422, detail="La fecha 'desde' no puede ser anterior a hoy")
         limite = hoy + timedelta(days=settings.LISTA_ESPERA_DIAS_MAXIMOS)

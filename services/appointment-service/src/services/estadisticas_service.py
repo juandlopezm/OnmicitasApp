@@ -17,8 +17,8 @@ from src.repositories.estadisticas_repository import RANGOS_EDAD, EstadisticasRe
 from src.schemas_estadisticas import (
     Celda, EfectoRecordatorio, EstadisticasCitas, Grupo, Mes, PacienteInasistente, Periodo, Resumen,
 )
-from src.services import scheduling_service as agenda
-from src.services.scheduling_service import ZONA_HORARIA
+from src.services.citas import reglas
+from src.services.citas.reglas import ZONA_HORARIA
 
 RANGO_MAXIMO_DIAS = 366
 NOMBRES_CANAL = {"web": "Web", "admin": "Administración", "whatsapp": "WhatsApp",
@@ -68,7 +68,7 @@ class EstadisticasCitasService:
 
     def calcular(self, desde: date | None = None, hasta: date | None = None,
                  especialidad_id: int | None = None, sede_id: int | None = None) -> EstadisticasCitas:
-        hoy = agenda.ahora().date()
+        hoy = reglas.ahora().date()
         defecto_desde, defecto_hasta = periodo_por_defecto(hoy)
         desde, hasta = desde or defecto_desde, hasta or defecto_hasta
         validar_periodo(desde, hasta)

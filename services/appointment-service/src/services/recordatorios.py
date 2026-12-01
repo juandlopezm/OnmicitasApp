@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from src.models.cita import ESTADOS_ACTIVOS, Cita
 from src.services import event_publisher
-from src.services import scheduling_service as agenda
+from src.services.citas import reglas
 
 logger = logging.getLogger(__name__)
 LOTE = 200
@@ -26,8 +26,8 @@ LOTE = 200
 
 def registrar_recordatorios(db: Session, momento: datetime | None = None) -> int:
     """Registra los recordatorios pendientes. Devuelve cuántos registró."""
-    momento = momento or agenda.ahora()
-    limite = momento + agenda.ventana_recordatorio()
+    momento = momento or reglas.ahora()
+    limite = momento + reglas.ventana_recordatorio()
     hoy, hora_actual = momento.date(), momento.time()
     ultimo_dia, hora_limite = limite.date(), limite.time()
 

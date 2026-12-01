@@ -4,6 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from src.models.cita import Cita
+from src.repositories.cita_repository import CitaRepository
 from src.services.scheduling_service import SchedulingService
 from tests.conftest import (
     BENEFICIARIO_AJENO_ID,
@@ -213,14 +214,15 @@ def test_reagendar_al_mismo_horario_da_422(db, medical, users, eventos):
     assert medical.liberaciones == []
 
 
-def test_reagendar_si_falla_el_commit_conserva_el_horario_original(db, medical, users, eventos):
+def test_reagendar_si_falla_el_commit_conserva_el_horario_original(db, medical, users, eventos, monkeypatch):
     cita = _agendar(db)
     svc = SchedulingService(db)
 
-    def _falla():
+    def _falla(self):
         raise RuntimeError("db caída")
 
-    svc.repo.commit = _falla
+    # La base falla al confirmar: se simula en el repositorio, donde ocurre el commit
+    monkeypatch.setattr(CitaRepository, "commit", _falla)
     with pytest.raises(HTTPException) as exc:
         svc.reagendar(cita["id"], {"horario_id": 101}, afiliado_id=COTIZANTE_ID)
     assert _status(exc) == 500

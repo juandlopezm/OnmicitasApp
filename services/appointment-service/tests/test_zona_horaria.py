@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from src.models.cita import Cita
-from src.services import scheduling_service
+from src.services.citas import reglas
 from src.services.scheduling_service import SchedulingService
 from tests.conftest import COTIZANTE_ID
 
@@ -21,7 +21,7 @@ def reloj(monkeypatch, medical):
         h["fecha"] = FECHA_CITA.isoformat()
 
     def fijar(momento: datetime):
-        monkeypatch.setattr(scheduling_service, "ahora", lambda: momento)
+        monkeypatch.setattr(reglas, "ahora", lambda: momento)
 
     return fijar
 

@@ -24,7 +24,6 @@ from src.routers.estadisticas import difusor, router as estadisticas_router
 from src.routers.lista_espera import router as lista_espera_router
 from src.services import asignador
 from src.services.completar_edades import completar_edades
-from src.resilience.circuit_breakers import MEDICAL_SERVICE_CB, USER_SERVICE_CB
 
 
 logger = logging.getLogger(__name__)

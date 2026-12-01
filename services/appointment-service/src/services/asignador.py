@@ -19,7 +19,7 @@ import hashlib
 import logging
 import secrets
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Protocol
 
 from sqlalchemy.orm import Session
@@ -29,8 +29,8 @@ from src.config.settings import settings
 from src.models.lista_espera import TAREA_ASIGNADOR, OfertaCupo, SolicitudEspera
 from src.repositories.lista_espera_repository import ListaEsperaRepository
 from src.services import event_publisher
-from src.services import scheduling_service as agenda
-from src.services.scheduling_service import ZONA_HORARIA
+from src.services.citas import reglas
+from src.services.citas.reglas import ZONA_HORARIA
 
 logger = logging.getLogger(__name__)
 # La oferta vence a más tardar este tiempo antes de que empiece la cita
@@ -70,13 +70,9 @@ def utc_sin_zona(momento: datetime) -> datetime:
     return momento.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def _hora(valor) -> time:
-    return valor if isinstance(valor, time) else time.fromisoformat(valor)
-
-
 class Asignador:
     def __init__(self, db: Session, catalogo: CatalogoCupos = medical_client,
-                 reloj: Callable[[], datetime] = lambda: agenda.ahora()):
+                 reloj: Callable[[], datetime] = lambda: reglas.ahora()):
         self.db = db
         self.repo = ListaEsperaRepository(db)
         self.catalogo = catalogo
@@ -152,13 +148,13 @@ class Asignador:
 
     def _ofrecer(self, solicitud: SolicitudEspera, horario: dict, fecha: date, ahora: datetime,
                  ahora_utc: datetime, sedes: dict[int, str]) -> OfertaCupo:
-        inicio = datetime.combine(fecha, _hora(horario["hora_inicio"]), tzinfo=ZONA_HORARIA)
+        inicio = datetime.combine(fecha, reglas.hora(horario["hora_inicio"]), tzinfo=ZONA_HORARIA)
         vence = min(ahora_utc + timedelta(minutes=settings.LISTA_ESPERA_MINUTOS_OFERTA),
                     utc_sin_zona(inicio - MARGEN_ANTES_DE_LA_CITA))
         token, token_hash = nuevo_token()
         oferta = OfertaCupo(
             solicitud_id=solicitud.id, horario_id=horario["id"], token_hash=token_hash,
-            fecha=fecha, hora_inicio=_hora(horario["hora_inicio"]), hora_fin=_hora(horario["hora_fin"]),
+            fecha=fecha, hora_inicio=reglas.hora(horario["hora_inicio"]), hora_fin=reglas.hora(horario["hora_fin"]),
             medico_id=horario["medico_id"], medico_nombre=horario.get("medico_nombre"),
             sede_id=horario["sede_id"], sede_nombre=self._sede(horario["sede_id"], sedes),
             enviada_en=ahora_utc, vence_en=vence,

@@ -182,8 +182,10 @@ WhatsApp. El token de un solo uso limita el alcance a esa oferta.
   medical-service) sin tocar el asignador.
 - **Reutilización sin duplicar reglas:** las validaciones del paciente se extrajeron de
   `agendar` a `validar_paciente()`; la lista de espera y el agendamiento usan la misma.
-- **Deuda registrada:** `SchedulingService` concentra agendar, cancelar, reagendar, cambio
-  de estado y recordatorios (responsabilidad única), y el resto del código importa los
-  clientes HTTP como módulos concretos (inversión de dependencias). Conviene partirlo en
-  casos de uso con dependencias inyectadas, en un cambio propio y no mezclado con
-  funcionalidad nueva.
+- **Deuda saldada (2026-12-01):** `SchedulingService` concentraba agendar, cancelar,
+  reagendar, cambio de estado y las reglas de tiempo, e importaba los clientes HTTP como
+  módulos concretos. Se partió en casos de uso (`src/services/citas/`), uno por archivo,
+  con sus dependencias inyectadas (contratos `CatalogoMedico` y `DirectorioUsuarios`);
+  las reglas de tiempo y el único reloj quedaron en `citas/reglas.py`. `SchedulingService`
+  queda como fachada sin reglas. Se hizo en un cambio propio: las mismas pruebas de antes
+  validan que el comportamiento no cambió.

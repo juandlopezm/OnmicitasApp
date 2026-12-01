@@ -15,11 +15,12 @@ from src.config.database import get_db
 from src.config.settings import settings
 from src.models.cita import Cita
 from src.routers import admin_citas, estadisticas
-from src.services import scheduling_service
+from src.services.citas import reglas
 from src.services.cambios import Difusor, flujo_sse
 from src.services.completar_edades import completar_edades
 from src.services.estadisticas_service import EstadisticasCitasService
-from src.services.scheduling_service import ZONA_HORARIA, SchedulingService, edad_en
+from src.services.citas.reglas import ZONA_HORARIA, edad_en
+from src.services.scheduling_service import SchedulingService
 from tests.conftest import BENEFICIARIO_ID, COTIZANTE_ID
 
 AHORA = datetime(2027, 3, 20, 10, 0, tzinfo=ZONA_HORARIA)  # sábado 20/03/2027, 10:00 en Bogotá
@@ -27,7 +28,7 @@ AHORA = datetime(2027, 3, 20, 10, 0, tzinfo=ZONA_HORARIA)  # sábado 20/03/2027,
 
 @pytest.fixture
 def reloj(monkeypatch):
-    monkeypatch.setattr(scheduling_service, "ahora", lambda: AHORA)
+    monkeypatch.setattr(reglas, "ahora", lambda: AHORA)
 
 
 def _utc(texto: str) -> datetime:

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from src.clients import user_client
 from src.models.cita import Cita
-from src.services.scheduling_service import edad_en
+from src.services.citas.reglas import edad_en
 
 logger = logging.getLogger(__name__)
 

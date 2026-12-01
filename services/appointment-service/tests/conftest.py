@@ -128,6 +128,9 @@ class FakeMedical:
 
 
 class FakeUsers:
+    """Cumple el contrato DirectorioUsuarios (src/services/citas/puertos.py)."""
+    USER_NOT_FOUND = user_client.USER_NOT_FOUND
+
     def __init__(self):
         self.usuarios = {
             COTIZANTE_ID: {"id": COTIZANTE_ID, "nombres": "Carlos", "apellidos": "Ruiz",

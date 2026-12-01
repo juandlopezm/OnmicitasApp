@@ -8,6 +8,7 @@ from pika.exceptions import AMQPConnectionError, UnroutableError
 from src.config.settings import settings
 from src.models.evento_pendiente import EventoPendiente
 from src.services import event_publisher
+from src.repositories.cita_repository import CitaRepository
 from src.services.scheduling_service import SchedulingService
 from tests.conftest import COTIZANTE_ID
 
@@ -140,14 +141,15 @@ def test_reagendar_y_cancelar_registran_su_evento(db, medical, users, eventos):
     assert eventos[2][1]["estado"] == "cancelada"
 
 
-def test_si_falla_el_commit_no_queda_evento(db, medical, users, eventos):
+def test_si_falla_el_commit_no_queda_evento(db, medical, users, eventos, monkeypatch):
     cita = _agendar(db)
     svc = SchedulingService(db)
 
-    def _falla():
+    def _falla(self):
         raise RuntimeError("db caída")
 
-    svc.repo.commit = _falla
+    # La base falla al confirmar: se simula en el repositorio, donde ocurre el commit
+    monkeypatch.setattr(CitaRepository, "commit", _falla)
     with pytest.raises(Exception):
         svc.reagendar(cita["id"], {"horario_id": 101}, afiliado_id=COTIZANTE_ID)
     assert [rk for rk, _ in eventos] == ["cita.created"]  # el cita.rescheduled se revirtió

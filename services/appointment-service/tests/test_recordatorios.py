@@ -6,9 +6,10 @@ import pytest
 
 from src.config.settings import settings
 from src.models.cita import Cita
-from src.services import scheduling_service
+from src.services.citas import reglas
 from src.services.recordatorios import registrar_recordatorios
-from src.services.scheduling_service import ZONA_HORARIA, SchedulingService
+from src.services.citas.reglas import ZONA_HORARIA
+from src.services.scheduling_service import SchedulingService
 from tests.conftest import COTIZANTE_ID, ESPECIALIDAD_ID, MEDICO_ID, SEDE_ID
 
 # Martes 9 de marzo de 2027, 10:00 en Bogotá
@@ -100,7 +101,7 @@ def test_anticipacion_configurable(db, eventos, monkeypatch):
 
 @pytest.fixture
 def reloj(monkeypatch):
-    monkeypatch.setattr(scheduling_service, "ahora", lambda: AHORA)
+    monkeypatch.setattr(reglas, "ahora", lambda: AHORA)
 
 
 def test_cita_lejana_queda_pendiente_de_recordatorio(db, medical, users, eventos, reloj):

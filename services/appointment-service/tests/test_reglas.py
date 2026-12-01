@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from src.app import app
 from src.config import settings as modulo_settings
 from src.config.settings import settings
-from src.services import scheduling_service
+from src.services.citas import reglas
 from src.services.scheduling_service import SchedulingService
 from tests.conftest import COTIZANTE_ID
 
@@ -22,7 +22,7 @@ def reloj(monkeypatch, medical):
     # Horario 100: 10/03/2027 08:00. Ahora: 09/03/2027 20:00 → faltan 12 h
     for h in medical.horarios.values():
         h["fecha"] = "2027-03-10"
-    monkeypatch.setattr(scheduling_service, "ahora", lambda: datetime(2027, 3, 9, 20, 0, tzinfo=BOGOTA))
+    monkeypatch.setattr(reglas, "ahora", lambda: datetime(2027, 3, 9, 20, 0, tzinfo=BOGOTA))
 
 
 def _agendar(db):
@@ -43,7 +43,7 @@ def test_con_12h_configuradas_la_misma_cita_se_acepta(db, users, eventos, reloj,
 @pytest.mark.parametrize("horas,texto", [(48, "48 horas"), (1, "1 hora"), (1.5, "1.5 horas")])
 def test_el_mensaje_usa_el_valor_configurado(db, users, eventos, reloj, monkeypatch, horas, texto):
     monkeypatch.setattr(settings, "CITAS_ANTICIPACION_HORAS", horas)
-    monkeypatch.setattr(scheduling_service, "ahora", lambda: datetime(2027, 3, 10, 7, 59, 30, tzinfo=BOGOTA))
+    monkeypatch.setattr(reglas, "ahora", lambda: datetime(2027, 3, 10, 7, 59, 30, tzinfo=BOGOTA))
     with pytest.raises(HTTPException) as exc:
         _agendar(db)
     assert exc.value.detail == f"Las citas deben agendarse con al menos {texto} de anticipación"
@@ -51,7 +51,7 @@ def test_el_mensaje_usa_el_valor_configurado(db, users, eventos, reloj, monkeypa
 
 def test_cero_horas_desactiva_la_restriccion(db, users, eventos, reloj, monkeypatch):
     monkeypatch.setattr(settings, "CITAS_ANTICIPACION_HORAS", 0)
-    monkeypatch.setattr(scheduling_service, "ahora", lambda: datetime(2027, 3, 10, 7, 59, tzinfo=BOGOTA))
+    monkeypatch.setattr(reglas, "ahora", lambda: datetime(2027, 3, 10, 7, 59, tzinfo=BOGOTA))
     assert _agendar(db)["estado"] == "programada"
 
 
@@ -59,7 +59,7 @@ def test_cancelar_tambien_usa_el_parametro(db, users, eventos, reloj, monkeypatc
     monkeypatch.setattr(settings, "CITAS_ANTICIPACION_HORAS", 6)
     cita = _agendar(db)  # faltan 12 h ≥ 6 h
     # 3 h antes: no se puede cancelar con 6 h configuradas
-    monkeypatch.setattr(scheduling_service, "ahora", lambda: datetime(2027, 3, 10, 5, 0, tzinfo=BOGOTA))
+    monkeypatch.setattr(reglas, "ahora", lambda: datetime(2027, 3, 10, 5, 0, tzinfo=BOGOTA))
     with pytest.raises(HTTPException) as exc:
         SchedulingService(db).cancelar(cita["id"], afiliado_id=COTIZANTE_ID)
     assert exc.value.detail == "Solo se puede cancelar con al menos 6 horas de anticipación"
@@ -104,7 +104,7 @@ def _fecha_horarios(medical, fecha: str):
 
 @pytest.fixture
 def hoy_9_de_marzo(monkeypatch):
-    monkeypatch.setattr(scheduling_service, "ahora", lambda: datetime(2027, 3, 9, 10, 0, tzinfo=BOGOTA))
+    monkeypatch.setattr(reglas, "ahora", lambda: datetime(2027, 3, 9, 10, 0, tzinfo=BOGOTA))
 
 
 @pytest.mark.parametrize("fecha,permitido", [("2027-04-08", True), ("2027-04-09", False)])

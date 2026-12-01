@@ -21,11 +21,13 @@ from src.models.evento_pendiente import EventoPendiente
 from src.models.lista_espera import TAREA_ASIGNADOR, OfertaCupo, SolicitudEspera, TareaControl
 from src.routers import admin_citas, management
 from src.schemas_lista_espera import SolicitudCrear
-from src.services import event_publisher, scheduling_service
+from src.services import event_publisher
+from src.services.citas import reglas
 from src.services.asignador import Asignador, hash_token
 from src.services.lista_espera_service import ListaEsperaService
 from src.services.ofertas_service import OfertasService
-from src.services.scheduling_service import ZONA_HORARIA, SchedulingService
+from src.services.citas.reglas import ZONA_HORARIA
+from src.services.scheduling_service import SchedulingService
 from tests.conftest import (
     BENEFICIARIO_AJENO_ID, BENEFICIARIO_ID, COTIZANTE_ID, ESPECIALIDAD_ID, MEDICO_ID, OTRO_COTIZANTE_ID,
 )
@@ -38,7 +40,7 @@ MANANA = "2027-03-21"
 @pytest.fixture
 def entorno(db, medical, users, monkeypatch):
     """Reloj fijo, horarios de mañana y la fila de control del asignador."""
-    monkeypatch.setattr(scheduling_service, "ahora", lambda: AHORA)
+    monkeypatch.setattr(reglas, "ahora", lambda: AHORA)
     for h in medical.horarios.values():
         h["fecha"] = MANANA
     db.add(TareaControl(nombre=TAREA_ASIGNADOR))

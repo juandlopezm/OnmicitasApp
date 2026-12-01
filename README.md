@@ -448,6 +448,8 @@ id, fecha, descripcion
 
 ### Saga Pattern (appointment-service)
 
+**Organización del código** (`src/services/citas/`): un caso de uso por archivo —`AgendarCita`, `CancelarCita`, `ReagendarCita`, `CambiarEstadoCita`— con sus dependencias externas inyectadas por constructor (contratos `CatalogoMedico` y `DirectorioUsuarios` en `puertos.py`; por defecto, los clientes HTTP reales). Las reglas de tiempo y el único reloj del dominio están en `reglas.py`. `SchedulingService` es la fachada que usan routers y lista de espera: no tiene reglas, delega en los casos de uso.
+
 Al agendar una cita:
 1. **Validar afiliado** → user-service (con CB). Si falla → 503.
 2. **Validar beneficiario** (si aplica) → user-service.
@@ -459,11 +461,10 @@ Al agendar una cita:
 8. **Registrar evento** `cita.created` en el outbox, en la misma transacción del INSERT; la tarea en segundo plano lo publica en RabbitMQ.
 
 Al reagendar:
-1. Validar cita y permisos.
-2. Bloquear nuevo slot.
-3. Liberar slot anterior.
-4. UPDATE cita en DB → si falla → liberar nuevo slot + re-bloquear el anterior (compensación).
-5. Publicar `cita.rescheduled`.
+1. Bloquear la fila de la cita y validar dueño, estado y anticipación (24 h sobre la cita actual **y** sobre el horario nuevo).
+2. Ocupar el horario nuevo → medical-service.
+3. UPDATE de la cita + evento `cita.rescheduled` en el outbox, en una transacción → si falla → **compensar** liberando el horario nuevo (la cita sigue en el anterior).
+4. Solo después del commit se libera el horario anterior: un fallo nunca deja al paciente sin ninguno de los dos.
 
 ### Circuit Breaker (pybreaker)
 
@@ -1169,7 +1170,8 @@ OmniCitasApp/
     │       ├── repositories/    cita_repository.py
     │       ├── resilience/      circuit_breakers.py (MEDICAL_CB, USER_CB)
     │       ├── routers/         scheduling.py, management.py, admin_citas.py
-    │       └── services/        scheduling_service.py (Saga), event_publisher.py, token_service.py
+    │       └── services/        scheduling_service.py (fachada), citas/ (casos de uso: agendar, cancelar,
+    │                            reagendar, cambiar_estado, reglas, puertos), event_publisher.py, token_service.py
     │
     ├── medical-service/
     │   ├── keys/                public.pem
