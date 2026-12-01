@@ -272,7 +272,7 @@ Seguimiento: `SELECT * FROM eventos_pendientes WHERE publicado_en IS NULL` (colu
 | GET    | `/api/medicos/{id}`               | Detalle médico + jornadas                            |
 | GET    | `/api/especialidades`             | Listar especialidades                                |
 | GET    | `/api/sedes`                      | Listar sedes                                         |
-| GET    | `/api/horarios/disponibles`       | Slots disponibles de un médico en una fecha          |
+| GET    | `/api/horarios/disponibles`       | Slots disponibles de un médico en una fecha (desde mañana; solo los que empiezan con ≥ 24 h de anticipación, hora de Bogotá) |
 
 **Endpoints REST admin:**
 

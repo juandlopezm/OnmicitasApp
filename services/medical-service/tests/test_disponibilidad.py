@@ -34,3 +34,42 @@ def test_no_se_pueden_ver_horarios_de_hoy(db, medico, ahora_utc):
     with pytest.raises(HTTPException) as exc:
         AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 9))
     assert exc.value.status_code == 422
+
+
+# ── Solo horarios con 24 h de anticipación (misma regla que appointment-service) ──
+# Antes se ofrecía todo "mañana": a las 20:30, mañana a las 08:00 aparecía en el
+# selector y appointment-service rechazaba la cita después de elegirla.
+
+def _horarios(db, medico, fecha: date, *horas: str):
+    from datetime import time
+    from src.models.horario import Horario
+    for hora in horas:
+        inicio = time.fromisoformat(hora)
+        db.add(Horario(medico_id=medico.id, sede_id=medico.sede_id_prueba, fecha=fecha,
+                       hora_inicio=inicio, hora_fin=inicio, estado="disponible"))
+    db.commit()
+
+
+def _horas(resultado):
+    return [h["hora_inicio"][:5] for h in resultado]
+
+
+def test_manana_solo_los_que_faltan_24h_o_mas(db, medico, ahora_utc):
+    # 2027-03-10 01:30 UTC = 2027-03-09 20:30 en Bogotá
+    ahora_utc(datetime(2027, 3, 10, 1, 30, tzinfo=timezone.utc))
+    _horarios(db, medico, date(2027, 3, 10), "08:00", "20:00", "20:30", "21:00")
+    # 08:00 (11 h 30) y 20:00 (23 h 30) no; 20:30 (24 h exactas) y 21:00 sí
+    assert _horas(AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 10))) == ["20:30", "21:00"]
+
+
+def test_pasado_manana_se_ofrece_completo(db, medico, ahora_utc):
+    ahora_utc(datetime(2027, 3, 10, 1, 30, tzinfo=timezone.utc))
+    _horarios(db, medico, date(2027, 3, 11), "07:00", "08:00")
+    assert _horas(AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 11))) == ["07:00", "08:00"]
+
+
+def test_madrugada_casi_todo_manana_disponible(db, medico, ahora_utc):
+    # 2027-03-09 06:00 UTC = 01:00 en Bogotá: mañana desde la 01:00 ya cumple las 24 h
+    ahora_utc(datetime(2027, 3, 9, 6, 0, tzinfo=timezone.utc))
+    _horarios(db, medico, date(2027, 3, 10), "00:30", "01:00", "08:00")
+    assert _horas(AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 10))) == ["01:00", "08:00"]
