@@ -3,18 +3,15 @@
 from datetime import time
 
 import pytest
+from sqlalchemy import event
 
-# Se omite si strawberry no está instalado o no carga con la versión de pydantic presente
-strawberry = pytest.importorskip("strawberry", exc_type=ImportError)
-
-from sqlalchemy import event  # noqa: E402
-
-from src.graphql import queries  # noqa: E402
-from src.graphql.schema import schema  # noqa: E402
-from src.models.especialidad import Especialidad  # noqa: E402
-from src.models.jornada_medico import JornadaMedico  # noqa: E402
-from src.models.medico import Medico  # noqa: E402
-from src.models.sede import Sede  # noqa: E402
+# strawberry es dependencia de este servicio: si no carga, la prueba FALLA (antes se
+# omitía en silencio, y GraphQL podía quedar sin probar con la CI en verde)
+from src.graphql import queries
+from src.graphql.schema import schema
+from src.models.jornada_medico import JornadaMedico
+from src.models.medico import Medico
+from src.models.sede import Sede
 
 
 @pytest.fixture
