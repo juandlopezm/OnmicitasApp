@@ -1,5 +1,11 @@
 FROM python:3.12-slim
 
+# Parches de seguridad del sistema operativo publicados después de la imagen base
+# (p. ej. libzstd1, CVE-2026-124851): la CI falla con CRITICAL/HIGH que tengan parche
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY requirements.txt .

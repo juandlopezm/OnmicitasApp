@@ -122,17 +122,37 @@ jobs:
 
       # Imágenes que construye este repositorio: FALLA con vulnerabilidades CRITICAL o
       # HIGH que ya tengan parche (--ignore-unfixed): esas se pueden y deben corregir.
+      # Cada hallazgo queda como anotación del commit y en una tabla del resumen del
+      # trabajo: se ve qué falló sin abrir los logs.
       - name: Vulnerabilidades · imágenes propias (bloquea)
         run: |
           proyecto=$(docker compose config --format json | jq -r .name)
-          estado=0
+          {
+            echo "### Vulnerabilidades CRITICAL / HIGH con parche · imágenes propias"
+            echo
+            echo "| Imagen | Paquete | Vulnerabilidad | Severidad | Instalada | Corregida en |"
+            echo "|--------|---------|----------------|-----------|-----------|--------------|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          total=0
           for imagen in $(docker compose --profile seed config --images | grep "^${proyecto}-" | sort -u); do
             echo "::group::${imagen}"
             trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
-              --exit-code 1 --no-progress "${imagen}" || estado=1
+              --format json --output reporte.json --no-progress "${imagen}"
+            jq -r '[.Results[]? | .Vulnerabilities[]?] | unique_by(.VulnerabilityID + .PkgName)[]
+                   | [.PkgName, .VulnerabilityID, .Severity, .InstalledVersion, .FixedVersion] | @tsv' \
+              reporte.json > hallazgos.tsv
+            n=$(wc -l < hallazgos.tsv)
+            echo "${imagen}: ${n} hallazgo(s)"
             echo "::endgroup::"
+            while IFS=$'\t' read -r paquete id severidad instalada corregida; do
+              echo "::error title=Trivy · ${imagen}::${severidad} ${id} en ${paquete} ${instalada} (corregido en ${corregida})"
+              echo "| ${imagen} | ${paquete} | ${id} | ${severidad} | ${instalada} | ${corregida} |" >> "$GITHUB_STEP_SUMMARY"
+            done < hallazgos.tsv
+            total=$((total + n))
           done
-          exit $estado
+          [ "$total" -eq 0 ] && echo "| — | ninguna | | | | |" >> "$GITHUB_STEP_SUMMARY"
+          echo "Total: ${total} hallazgo(s)"
+          [ "$total" -eq 0 ]
 
       # Imágenes de terceros (Postgres, RabbitMQ, Mailpit, pgAdmin…): solo informa.
       # No las construimos; el reporte sirve para decidir cuándo actualizarlas.
