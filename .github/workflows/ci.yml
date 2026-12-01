@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "24"       # misma versión que el Dockerfile (node:24-alpine)
+          node-version: "24.23.0"  # EXACTA, igual que frontend/Dockerfile (node:24.23.0-alpine3.24)
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Dependencias (exactas del package-lock)

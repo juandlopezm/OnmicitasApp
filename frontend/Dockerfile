@@ -1,5 +1,9 @@
+# Versiones EXACTAS: cada build es reproducible y se sabe qué corre. Al actualizar,
+# cambiar también node-version en .github/workflows/ci.yml (deben coincidir).
+#   node 24.23.0 ≥ 24.22.3, que corrige 16 CVE (Node.js security releases, 11/11/2026)
+
 # ── Stage 1: Build ───────────────────────────────────────────────────────────
-FROM node:24-alpine AS builder
+FROM node:24.23.0-alpine3.24 AS builder
 
 WORKDIR /app
 
@@ -15,8 +19,8 @@ ENV VITE_API_URL=$VITE_API_URL
 COPY . .
 RUN npm run build
 
-# ── Stage 2: Producción con Nginx ─────────────────────────────────────────────
-FROM nginx:alpine
+# ── Stage 2: Producción con Nginx (Node no llega a esta imagen) ───────────────
+FROM nginx:1.31.10-alpine
 
 # Copiar el build generado por Vite
 COPY --from=builder /app/dist /usr/share/nginx/html

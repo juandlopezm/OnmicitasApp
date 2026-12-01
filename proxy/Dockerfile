@@ -1,4 +1,6 @@
-FROM nginx:1.27-alpine
+# Proxy público (TLS): versión EXACTA y al día (1.27 estaba varias versiones atrás).
+# La CI valida esta configuración con `nginx -t` y escanea la imagen con Trivy.
+FROM nginx:1.31.10-alpine
 
 # openssl needed for self-signed cert generation in dev
 RUN apk add --no-cache openssl
