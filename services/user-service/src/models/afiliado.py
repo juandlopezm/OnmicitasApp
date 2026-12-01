@@ -29,6 +29,9 @@ class Afiliado(Base):
     genero = Column(String(1))  # M / F / O
     fecha_nacimiento = Column(Date)
     telefono = Column(String(20))
+    # Contacto para notificaciones. No es único: un beneficiario puede usar el del cotizante.
+    # (El correo de inicio de sesión vive en auth-service.)
+    correo = Column(String(120))
     departamento = Column(String(60))
     ciudad = Column(String(60))
     ips_medica = Column(String(120))
@@ -66,6 +69,7 @@ class Afiliado(Base):
             "genero": self.genero,
             "fecha_nacimiento": str(self.fecha_nacimiento) if self.fecha_nacimiento else None,
             "telefono": self.telefono,
+            "correo": self.correo,
             "departamento": self.departamento,
             "ciudad": self.ciudad,
             "ips_medica": self.ips_medica,

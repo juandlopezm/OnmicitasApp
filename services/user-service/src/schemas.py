@@ -1,11 +1,13 @@
 """
 Request bodies of user-service.
 
-- Extra fields are ignored (the admin form also sends "correo", which lives in auth-service).
+- Extra fields are ignored.
+- "correo" is the contact address for notifications (the login e-mail lives in auth-service).
 - *Actualizar models: every field is optional; only the fields sent are applied.
 - Optional text/date fields accept "" as "no value" (HTML inputs send empty strings).
 """
 
+import re
 from datetime import date
 from typing import Annotated, Literal
 
@@ -34,6 +36,25 @@ def _opcional(max_length: int):
     return Annotated[Annotated[str, Field(max_length=max_length)] | None, BeforeValidator(_vacio_a_none)]
 
 
+_PATRON_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalizar_correo(valor):
+    """' Ana@Mail.com ' → 'ana@mail.com'; '' o null → None; formato inválido → 422."""
+    if valor is None:
+        return None
+    if not isinstance(valor, str):
+        raise ValueError("debe ser texto")
+    valor = valor.strip().lower()
+    if not valor:
+        return None
+    if len(valor) > 120 or not _PATRON_CORREO.match(valor):
+        raise ValueError("debe ser un correo electrónico válido")
+    return valor
+
+
+Correo = Annotated[str | None, BeforeValidator(_normalizar_correo)]
+
 TipoDocumento = Literal["CC", "TI", "PA", "CE"]
 EstadoAfiliado = Literal["activo", "inactivo", "suspendido"]
 
@@ -45,6 +66,7 @@ class _DatosPersonales(BaseModel):
     genero: Genero = None
     fecha_nacimiento: FechaOpcional = None
     telefono: _opcional(20) = None
+    correo: Correo = None
     departamento: _opcional(60) = None
     ciudad: _opcional(60) = None
     ips_medica: _opcional(120) = None
@@ -67,6 +89,7 @@ class AfiliadoCrear(BaseModel):
     genero: Genero = None
     fecha_nacimiento: FechaOpcional = None
     telefono: _opcional(20) = None
+    correo: Correo = None
     departamento: _opcional(60) = None
     ciudad: _opcional(60) = None
     ips_medica: _opcional(120) = None

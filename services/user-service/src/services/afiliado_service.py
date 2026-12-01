@@ -59,7 +59,7 @@ class AfiliadoService:
 
         allowed = {
             "nombres", "apellidos", "genero", "fecha_nacimiento",
-            "telefono", "departamento", "ciudad", "ips_medica", "estado",
+            "telefono", "correo", "departamento", "ciudad", "ips_medica", "estado",
         }
         for field in allowed:
             if field in data:

@@ -148,7 +148,7 @@ export async function getBeneficiarios(): Promise<Afiliado[]> {
 }
 
 export async function actualizarMiPerfil(
-  datos: Pick<Afiliado, 'nombres' | 'apellidos' | 'genero' | 'fechaNacimiento' | 'telefono' | 'departamento' | 'ciudad' | 'ipsMedica'>
+  datos: Pick<Afiliado, 'nombres' | 'apellidos' | 'genero' | 'fechaNacimiento' | 'telefono' | 'correo' | 'departamento' | 'ciudad' | 'ipsMedica'>
 ): Promise<{ ok: boolean; afiliado?: Afiliado; error?: string }> {
   try {
     const payload: Record<string, unknown> = {
@@ -157,6 +157,7 @@ export async function actualizarMiPerfil(
       genero:           datos.genero,
       fecha_nacimiento: datos.fechaNacimiento || null,
       telefono:         datos.telefono || null,
+      correo:           datos.correo || null,
       departamento:     datos.departamento || null,
       ciudad:           datos.ciudad || null,
       ips_medica:       datos.ipsMedica || null,

@@ -14,7 +14,7 @@ Databases seeded:
 import os
 import sys
 from datetime import date, time, timedelta, datetime, timezone
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, Date, DateTime, Time, ForeignKey, Enum
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, Date, DateTime, Time, ForeignKey, Enum, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from werkzeug.security import generate_password_hash
 
@@ -99,6 +99,7 @@ class Afiliado(UsersBase):
     genero           = Column(String(1))
     fecha_nacimiento = Column(Date)
     telefono         = Column(String(20))
+    correo           = Column(String(120))
     departamento     = Column(String(60))
     ciudad           = Column(String(60))
     ips_medica       = Column(String(120))
@@ -242,20 +243,26 @@ def seed_auth(engine):
 def seed_users(engine):
     print("→ Seeding db-users...")
     UsersBase.metadata.create_all(bind=engine)
+    # Bases sembradas antes de existir la columna (user-service también la agrega al arrancar)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE afiliados ADD COLUMN IF NOT EXISTS correo VARCHAR(120)"))
     db = sessionmaker(bind=engine)()
     try:
         cotizantes = [
-            ("CC", "1234567890", "Juan Carlos", "Pérez López",   "M", date(1985, 3, 15), "3001234567", "Cundinamarca", "Bogotá",   "IPS Norte"),
-            ("CC", "9876543210", "María Elena", "Gómez Ruiz",    "F", date(1990, 7, 22), "3109876543", "Antioquia",   "Medellín", "IPS Sur"),
+            ("CC", "1234567890", "Juan Carlos", "Pérez López",   "M", date(1985, 3, 15), "3001234567", "juan.perez@demo.com",   "Cundinamarca", "Bogotá",   "IPS Norte"),
+            ("CC", "9876543210", "María Elena", "Gómez Ruiz",    "F", date(1990, 7, 22), "3109876543", "maria.gomez@demo.com",  "Antioquia",   "Medellín", "IPS Sur"),
         ]
-        for tipo, num, nom, ape, gen, fn, tel, dep, ciu, ips in cotizantes:
-            if not db.query(Afiliado).filter_by(numero_documento=num).first():
+        for tipo, num, nom, ape, gen, fn, tel, correo, dep, ciu, ips in cotizantes:
+            existente = db.query(Afiliado).filter_by(numero_documento=num).first()
+            if not existente:
                 db.add(Afiliado(
                     tipo_documento=tipo, numero_documento=num,
                     nombres=nom, apellidos=ape, genero=gen, fecha_nacimiento=fn,
-                    telefono=tel, departamento=dep, ciudad=ciu, ips_medica=ips,
+                    telefono=tel, correo=correo, departamento=dep, ciudad=ciu, ips_medica=ips,
                     tipo="cotizante", estado="activo",
                 ))
+            elif not existente.correo:
+                existente.correo = correo
         db.flush()
 
         cotizante = db.query(Afiliado).filter_by(numero_documento="1234567890").first()

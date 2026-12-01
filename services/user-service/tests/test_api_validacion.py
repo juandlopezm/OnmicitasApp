@@ -12,7 +12,7 @@ def _detail(r):
     return detail
 
 
-# Payload como lo arma afiliadosService.crearAfiliado (incluye "correo", que no es de este servicio)
+# Payload como lo arma afiliadosService.crearAfiliado
 NUEVO = {
     "tipo_documento": "CC", "numero_documento": "555000111", "nombres": "Ana", "apellidos": "Díaz",
     "genero": "F", "fecha_nacimiento": "1990-05-01", "telefono": "3000000000",

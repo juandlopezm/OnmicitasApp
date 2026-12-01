@@ -84,9 +84,14 @@ export function EditarAfiliadoPage() {
     if (!campos.genero) e.genero = 'Selecciona el género'
     const errTel = validarCampoRequerido(campos.telefono)
     if (errTel) e.telefono = errTel
-    const errCorreo = validarCampoRequerido(campos.correo)
-    if (errCorreo) e.correo = errCorreo
-    else if (!validarEmail(campos.correo)) e.correo = 'Ingresa un correo válido'
+    // Igual que al crear: obligatorio para cotizantes, opcional para beneficiarios
+    if (tipo !== 'beneficiario') {
+      const errCorreo = validarCampoRequerido(campos.correo)
+      if (errCorreo) e.correo = errCorreo
+      else if (!validarEmail(campos.correo)) e.correo = 'Ingresa un correo válido'
+    } else if (campos.correo && !validarEmail(campos.correo)) {
+      e.correo = 'Ingresa un correo válido'
+    }
     const errFecha = validarCampoRequerido(campos.fechaNacimiento)
     if (errFecha) e.fechaNacimiento = errFecha
     const errDep = validarCampoRequerido(campos.departamento)
@@ -211,7 +216,11 @@ export function EditarAfiliadoPage() {
               </div>
 
               {/* Correo */}
-              <FormInput label="Correo electrónico *" name="correo" type="email" value={campos.correo} onChange={handleChange} error={errores.correo} required />
+              <FormInput
+                label={tipo === 'beneficiario' ? 'Correo electrónico (opcional)' : 'Correo electrónico *'}
+                name="correo" type="email" value={campos.correo} onChange={handleChange} error={errores.correo}
+                required={tipo !== 'beneficiario'}
+              />
 
               {/* Departamento y Ciudad */}
               <div className="grid grid-cols-2 gap-3">

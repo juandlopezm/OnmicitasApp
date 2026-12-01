@@ -8,7 +8,7 @@ import { getMiPerfil, actualizarMiPerfil } from './services/afiliadosService'
 import type { Afiliado } from '../../types'
 import {
   User, Shield, Pencil, X, Check, Loader2,
-  Phone, MapPin, Building2, CreditCard, Calendar,
+  Phone, Mail, MapPin, Building2, CreditCard, Calendar,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -41,7 +41,7 @@ function formatFecha(iso: string | undefined | null) {
 // ── Tipos internos ─────────────────────────────────────────────────────────
 
 type PersonalForm = Pick<Afiliado,
-  'nombres' | 'apellidos' | 'genero' | 'fechaNacimiento' | 'telefono' | 'departamento' | 'ciudad' | 'ipsMedica'
+  'nombres' | 'apellidos' | 'genero' | 'fechaNacimiento' | 'telefono' | 'correo' | 'departamento' | 'ciudad' | 'ipsMedica'
 >
 
 // ── Componente de fila informativa ─────────────────────────────────────────
@@ -90,7 +90,7 @@ export function PerfilPage() {
   // Formulario de edición
   const [form, setForm] = useState<PersonalForm>({
     nombres: '', apellidos: '', genero: 'M',
-    fechaNacimiento: '', telefono: '', departamento: '', ciudad: '', ipsMedica: '',
+    fechaNacimiento: '', telefono: '', correo: '', departamento: '', ciudad: '', ipsMedica: '',
   })
 
   useEffect(() => {
@@ -103,6 +103,7 @@ export function PerfilPage() {
           genero:          p.genero,
           fechaNacimiento: p.fechaNacimiento ?? '',
           telefono:        p.telefono ?? '',
+          correo:          p.correo ?? '',
           departamento:    p.departamento ?? '',
           ciudad:          p.ciudad ?? '',
           ipsMedica:       p.ipsMedica ?? '',
@@ -120,6 +121,7 @@ export function PerfilPage() {
       genero:          perfil.genero,
       fechaNacimiento: perfil.fechaNacimiento ?? '',
       telefono:        perfil.telefono ?? '',
+      correo:          perfil.correo ?? '',
       departamento:    perfil.departamento ?? '',
       ciudad:          perfil.ciudad ?? '',
       ipsMedica:       perfil.ipsMedica ?? '',
@@ -240,6 +242,7 @@ export function PerfilPage() {
                 <InfoRow                   label="Género"         value={labelGenero(perfil.genero)} />
                 <InfoRow icon={Calendar}   label="Fecha nac."     value={formatFecha(perfil.fechaNacimiento)} />
                 <InfoRow icon={Phone}      label="Teléfono"       value={perfil.telefono || '—'} />
+                <InfoRow icon={Mail}       label="Correo para avisos" value={perfil.correo || '—'} />
                 <InfoRow icon={MapPin}     label="Ciudad"
                   value={perfil.ciudad
                     ? `${perfil.ciudad}${perfil.departamento ? `, ${perfil.departamento}` : ''}`
@@ -310,6 +313,15 @@ export function PerfilPage() {
                     placeholder="Ej: 3001234567"
                   />
                 </Field>
+                <Field label="Correo para avisos de citas">
+                  <input
+                    type="email"
+                    className={inputCls}
+                    value={form.correo}
+                    onChange={e => set('correo', e.target.value)}
+                    placeholder="ejemplo@correo.com"
+                  />
+                </Field>
                 <Field label="IPS médica">
                   <input
                     className={inputCls}
@@ -372,7 +384,8 @@ export function PerfilPage() {
               <InfoRow label="Cuenta registrada" value="—" />
             </div>
             <p className="text-xs text-muted-foreground mt-3">
-              Para cambiar tu contraseña o correo electrónico, contacta al soporte.
+              Para cambiar tu contraseña o el correo con el que te registraste, contacta al soporte.
+              El correo para avisos de citas lo puedes cambiar en «Información Personal».
             </p>
           </CardContent>
         </Card>
