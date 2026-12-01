@@ -1,0 +1,104 @@
+# =============================================================================
+# OmniCitas — Integración continua
+#
+# En cada push y pull request a dev / main, en paralelo:
+#   1. backend    pruebas de los 5 servicios, cada uno con SUS dependencias
+#                 fijadas y en Python 3.12 (las mismas de su imagen Docker)
+#   2. frontend   linter completo + compilación (TypeScript) + build de Vite
+#   3. contratos  tipos del dashboard (frontend) = modelos Pydantic (backend)
+#                 y lógica de autenticación del gateway (Lua real de Kong)
+#   4. imagenes   construye todas las imágenes de docker-compose
+#
+# Un fallo en cualquiera marca el commit / PR en rojo. Nada de esto despliega.
+# =============================================================================
+
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+# Un push nuevo a la misma rama cancela la ejecución anterior (ahorra minutos)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Solo lectura: la CI no publica nada
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Pruebas · ${{ matrix.servicio }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false   # que un servicio roto no oculte el estado de los demás
+      matrix:
+        servicio: [auth-service, user-service, appointment-service, medical-service, notification-service]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.servicio }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # misma versión que las imágenes (python:3.12-slim)
+          cache: pip
+          cache-dependency-path: services/${{ matrix.servicio }}/requirements*.txt
+      - name: Dependencias (las fijadas en requirements.txt + pytest)
+        run: pip install -r requirements-dev.txt
+      - name: Pruebas
+        run: python -m pytest -q
+
+  frontend:
+    name: Frontend · lint y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"       # misma versión que el Dockerfile (node:20-alpine)
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Dependencias (exactas del package-lock)
+        run: npm ci
+      - name: Linter (todo el proyecto)
+        run: npm run lint
+      - name: Compilación y build (tsc -b + vite build)
+        run: npm run build
+
+  contratos:
+    name: Contratos y gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencias de los verificadores
+        run: pip install "pydantic==2.9.2" "pyyaml==6.0.2" "lupa==2.8"
+      - name: Tipos del dashboard (frontend) = modelos Pydantic (backend)
+        run: python scripts/verificar_contrato_dashboard.py
+      - name: Autenticación del gateway (Lua real de kong/kong.yml)
+        run: python scripts/verificar_kong.py
+
+  imagenes:
+    name: Imágenes Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: .env de ejemplo (docker compose exige las variables; aquí no hay secretos reales)
+        run: cp .env.example .env
+      - name: Configuración de compose válida
+        run: docker compose --profile seed --profile tools config --quiet
+      - name: Construir todas las imágenes
+        run: docker compose --profile seed build

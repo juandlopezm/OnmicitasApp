@@ -1,5 +1,7 @@
 # OmniCitas — Sistema de Gestión de Citas Médicas
 
+[![CI](https://github.com/juandlopezm/OnmicitasApp/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/juandlopezm/OnmicitasApp/actions/workflows/ci.yml)
+
 > **Documento vivo.** Se actualiza con cada cambio significativo al sistema.
 > Última actualización: 2026-04-24 (rev 4)
 
@@ -771,6 +773,19 @@ Las reglas se cambian en `.env`, sin tocar código; luego `docker compose up -d 
 
 - **Una sola fuente:** `CITAS_ANTICIPACION_HORAS` la leen appointment-service y medical-service de la misma variable, y el frontend la obtiene de `GET /api/citas/reglas`. Así lo que se muestra y lo que se acepta no se desincronizan.
 - **Valores inválidos:** un texto o un número negativo detiene el arranque del servicio con un mensaje que nombra la variable, en vez de arrancar con una regla equivocada.
+
+### Integración continua (`.github/workflows/ci.yml`)
+
+Corre en cada push y pull request a `dev` y `main`; un fallo marca el commit en rojo. Las mismas verificaciones se pueden correr en local antes de subir:
+
+| Trabajo | Qué verifica | En local |
+|---------|--------------|----------|
+| **Pruebas · servicio** (×5) | pytest de cada servicio con sus dependencias fijadas, en Python 3.12 (como sus imágenes) | `cd services/<servicio> && pip install -r requirements-dev.txt && python -m pytest -q` |
+| **Frontend** | Linter de todo el proyecto, compilación TypeScript y build de Vite | `cd frontend && npm ci && npm run lint && npm run build` |
+| **Contratos y gateway** | Tipos del dashboard = modelos Pydantic; Lua real de autenticación de Kong (rutas públicas, roles, caché, revocación, límites) | `python scripts/verificar_contrato_dashboard.py` · `python scripts/verificar_kong.py` (requiere `pydantic pyyaml lupa`) |
+| **Imágenes Docker** | `docker compose config` válido y build de todas las imágenes | `cp .env.example .env && docker compose --profile seed build` |
+
+La CI no despliega ni usa secretos reales (el `.env` del trabajo de imágenes es la copia de `.env.example`).
 
 ---
 
