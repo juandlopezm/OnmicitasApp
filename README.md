@@ -74,7 +74,7 @@ Internet (HTTPS :443)
         ├── user-service        :8002  →  db-users       (afiliados)
         ├── appointment-service :8003  →  db-appointments + rabbitmq (citas, Saga)
         ├── medical-service     :8004  →  db-medical     (medicos, especialidades, sedes, jornadas, horarios, dias_no_habiles) + GraphQL
-        └── notification-service:8005  →  rabbitmq (consume cita.* y emite notificaciones)
+        └── notification-service:8005  →  rabbitmq + user-service (avisa por log / correo / webhook)
         │
    [net-data]
         ├── db-auth
@@ -306,7 +306,33 @@ Endpoint read-only (solo Query, sin Mutation). Queries disponibles:
 
 ### 6.5 notification-service (:8005)
 
-**Estado actual: PLACEHOLDER.** Solo expone un health endpoint. El consumer de RabbitMQ está declarado en `src/consumer/rabbitmq_consumer.py` pero no está activo. Pendiente de implementación futura para notificaciones (email/SMS/push).
+**Responsabilidad:** avisar al afiliado de cada cambio en sus citas por los canales que se activen en `.env`, sin tocar el código.
+
+**Flujo:** appointment-service registra el evento en su outbox → RabbitMQ (`cita.*`) → este servicio arma la notificación (asunto, texto y HTML), consulta el correo y el teléfono del **titular de la cuenta** en user-service (`/internal/users/{id}`; también para las citas de sus beneficiarios) y la entrega por cada canal activo.
+
+| Evento | Aviso |
+|--------|-------|
+| `cita.created` | Cita programada |
+| `cita.rescheduled` | Cita reprogramada |
+| `cita.cancelled` | Cita cancelada |
+| `cita.reminder` | Recordatorio el día anterior |
+
+**Canales** (`NOTIFICACIONES_CANALES=log,email,webhook`):
+
+| Canal | Qué hace | Configuración mínima |
+|-------|----------|----------------------|
+| `log` | Escribe el aviso en el log | — |
+| `email` | Correo SMTP (texto + HTML) | `SMTP_HOST` (+ usuario/clave/seguridad según el proveedor) |
+| `webhook` | POST con JSON a cualquier URL: n8n, Make, Zapier o un flujo de WhatsApp/SMS | `WEBHOOK_URL` (+ `WEBHOOK_TOKEN` o `WEBHOOK_SECRETO` opcionales) |
+
+- **Desarrollo:** el correo va a **Mailpit**; la bandeja se ve en http://localhost:8025 y nada sale a internet.
+- **WhatsApp sin programar:** activar `webhook` y en n8n/Make conectar el webhook con WhatsApp Business usando `destinatario.telefono_internacional` (`+57…`) y `mensaje`. Ejemplos en `.env.example`.
+- **Fallos aislados:** cada canal reintenta por su cuenta (`NOTIFICACIONES_INTENTOS`). Si uno falla, los demás igual entregan y el mensaje no se reprocesa (no se duplican los que sí salieron).
+- **Sin contacto:** si user-service no responde, el aviso sale igual por `log` y `webhook` (con `afiliado_id`); el correo queda como "omitido".
+- **Canal nuevo** (p. ej. WhatsApp directo o SMS): una clase en `src/canales/` con `enviar()`, registrada en `src/canales/__init__.py`.
+- **Red:** es el único servicio con salida a internet (`net-egress`).
+
+`GET /api/health` muestra el estado del consumidor y, por canal, enviados / omitidos / fallidos / último error, además de los canales pedidos que no arrancaron y por qué (`canales_desactivados`).
 
 ---
 
@@ -1066,10 +1092,12 @@ OmniCitasApp/
     │       ├── routers/         doctors.py, specialties.py, locations.py, availability.py, internal.py, _auth.py
     │       └── services/        slot_service.py, availability_service.py, token_service.py
     │
-    └── notification-service/   PLACEHOLDER
+    └── notification-service/
         └── src/
-            ├── app.py           health endpoint únicamente
-            └── consumer/        rabbitmq_consumer.py (consumidor cita.*), notificaciones.py (texto + duplicados)
+            ├── app.py           health (consumidor + estado por canal)
+            ├── canales/         base.py (contrato), registro.py (log), correo.py (SMTP), webhook.py, despachador.py
+            ├── clientes/        usuarios.py (contacto del titular en user-service)
+            └── consumer/        rabbitmq_consumer.py (consumidor cita.*), notificaciones.py (plantillas + duplicados)
 ```
 
 ---

@@ -1,7 +1,8 @@
 """
 notification-service — OmniCitas
-Consumes appointment events (cita.*) from RabbitMQ and emits a notification
-for each one (option A: logged; email/SMS can plug into Consumidor._notificar).
+Consumes appointment events (cita.*) from RabbitMQ and delivers a notification
+for each one through the channels enabled in NOTIFICACIONES_CANALES
+(log, email, webhook — see src/canales).
 """
 
 import logging
@@ -37,5 +38,10 @@ def health():
         "procesados": consumidor.procesados,
         "duplicados": consumidor.duplicados,
         "rechazados": consumidor.rechazados,
+        "sin_contacto": consumidor.sin_contacto,
+        # Por canal: enviados, omitidos (titular sin el dato), fallidos y último error
+        "canales": consumidor.despachador.resumen(),
+        # Canales pedidos en NOTIFICACIONES_CANALES que no arrancaron, y por qué
+        "canales_desactivados": consumidor.canales_desactivados,
         "ultimas_notificaciones": consumidor.ultimas,
     }

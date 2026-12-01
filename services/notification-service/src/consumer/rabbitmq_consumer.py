@@ -9,8 +9,9 @@ RabbitMQ consumer of appointment events (cita.*).
   an unexpected error is requeued once and rejected if it fails again.
 - Runs in a background thread and reconnects with backoff if RabbitMQ is down.
 
-"Sending" a notification = logging it (option A). Email/SMS would plug in at
-_notificar() without touching the rest.
+Delivery goes through the channels enabled in NOTIFICACIONES_CANALES (log,
+email, webhook…; see src/canales). A failing channel is retried on its own and
+never causes the message to be reprocessed, so the other channels don't resend.
 """
 
 import logging
@@ -19,12 +20,17 @@ import time
 
 import pika
 
+from src.canales import construir_canales
+from src.canales.base import Contacto, Notificacion
+from src.canales.despachador import Despachador
+from src.clientes.usuarios import ContactoNoDisponible, obtener_contacto
 from src.config.settings import settings
 from src.consumer.notificaciones import (
     Deduplicador,
     MensajeInvalido,
+    asunto_notificacion,
+    construir_notificacion,
     leer_mensaje,
-    texto_notificacion,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,7 +42,10 @@ class Consumidor:
         self.procesados = 0
         self.duplicados = 0
         self.rechazados = 0
+        self.sin_contacto = 0      # user-service no respondió: se notificó sin correo/teléfono
         self.ultimas: list[str] = []  # últimas notificaciones (para /api/health)
+        canales, self.canales_desactivados = construir_canales(settings)
+        self.despachador = Despachador(canales, intentos=settings.INTENTOS)
         self._dedup = Deduplicador()
         self._detener = threading.Event()
         self._conexion = None
@@ -116,8 +125,8 @@ class Consumidor:
                 logger.info("[Notificaciones] Duplicado ignorado: %s", message_id)
                 canal.basic_ack(delivery_tag=method.delivery_tag)
                 return
-            texto = texto_notificacion(tipo or method.routing_key, cita)
-            self._notificar(texto)
+            notificacion = self._armar(message_id, tipo or method.routing_key, cita)
+            self._notificar(notificacion)
             self._dedup.marcar(message_id)
             self.procesados += 1
             canal.basic_ack(delivery_tag=method.delivery_tag)
@@ -133,9 +142,20 @@ class Consumidor:
             logger.exception("[Notificaciones] Error procesando el mensaje (reintentar=%s)", reintentar)
             canal.basic_nack(delivery_tag=method.delivery_tag, requeue=reintentar)
 
-    def _notificar(self, texto: str) -> None:
-        logger.info("[Notificación] %s", texto)
-        self.ultimas = (self.ultimas + [texto])[-5:]
+    def _armar(self, message_id: str, tipo: str, cita: dict) -> Notificacion:
+        asunto_notificacion(tipo, cita)  # tipo desconocido → MensajeInvalido, antes de ir a la red
+        try:
+            # Se avisa al titular de la cuenta, también cuando la cita es de un beneficiario
+            contacto = obtener_contacto(cita.get("afiliado_id"), settings.USER_SERVICE_URL)
+        except ContactoNoDisponible as exc:
+            self.sin_contacto += 1
+            logger.warning("[Notificaciones] Evento %s sin datos de contacto: %s", message_id, exc)
+            contacto = Contacto(afiliado_id=cita.get("afiliado_id"))
+        return construir_notificacion(message_id, tipo, cita, contacto)
+
+    def _notificar(self, notificacion: Notificacion) -> None:
+        self.despachador.enviar(notificacion)
+        self.ultimas = (self.ultimas + [notificacion.texto])[-5:]
 
 
 consumidor = Consumidor()

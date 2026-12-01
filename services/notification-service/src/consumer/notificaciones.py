@@ -3,12 +3,15 @@ Pure notification logic (no RabbitMQ): turn a cita event into a notification tex
 and discard duplicate deliveries.
 
 Message format (appointment-service outbox):
-  {"id": "<uuid>", "tipo": "cita.created|cita.cancelled|cita.rescheduled",
+  {"id": "<uuid>", "tipo": "cita.created|cita.cancelled|cita.rescheduled|cita.reminder",
    "ocurrido_en": "<iso>", "cita": {...cita.to_dict()...}}
 """
 
 import json
 from collections import OrderedDict
+from html import escape
+
+from src.canales.base import Contacto, Notificacion
 
 
 class MensajeInvalido(ValueError):
@@ -43,7 +46,67 @@ def texto_notificacion(tipo: str, cita: dict) -> str:
         return f"Cita {numero} de {paciente} reprogramada para el {cuando}{lugar}."
     if tipo == "cita.cancelled":
         return f"Cita {numero} de {paciente} del {cuando} fue cancelada."
+    if tipo == "cita.reminder":
+        medico = cita.get("medico_nombre") or "su médico"
+        sede = cita.get("sede_nombre")
+        lugar = f" en {sede}" if sede else ""
+        return (f"Recordatorio: {paciente} tiene cita mañana, el {cuando}, con {medico}{lugar}. "
+                "Si no puede asistir, cancélela en OmniCitas para liberar el turno.")
     raise MensajeInvalido(f"Tipo de evento desconocido: {tipo!r}")
+
+
+ASUNTOS = {
+    "cita.created": "Cita programada",
+    "cita.rescheduled": "Cita reprogramada",
+    "cita.cancelled": "Cita cancelada",
+    "cita.reminder": "Recordatorio de su cita",
+}
+
+
+def asunto_notificacion(tipo: str, cita: dict) -> str:
+    base = ASUNTOS.get(tipo)
+    if base is None:
+        raise MensajeInvalido(f"Tipo de evento desconocido: {tipo!r}")
+    return f"OmniCitas — {base} ({_fecha_hora(cita)})"
+
+
+def html_notificacion(tipo: str, cita: dict, texto: str, nombre: str) -> str:
+    """Versión HTML del correo. Todo valor se escapa (los nombres vienen de usuarios)."""
+    filas = [
+        ("Paciente", cita.get("paciente_nombre")),
+        ("Fecha", _fecha_hora(cita)),
+        ("Médico", cita.get("medico_nombre")),
+        ("Especialidad", cita.get("especialidad_nombre")),
+        ("Sede", cita.get("sede_nombre")),
+    ]
+    detalle = "".join(
+        f"<tr><td style='padding:4px 12px 4px 0;color:#555'>{escape(k)}</td>"
+        f"<td style='padding:4px 0'><strong>{escape(str(v))}</strong></td></tr>"
+        for k, v in filas if v
+    )
+    saludo = f"Hola {escape(nombre)}," if nombre else "Hola,"
+    return (
+        "<div style='font-family:Arial,sans-serif;max-width:560px;color:#222'>"
+        f"<h2 style='color:#0f5f8c;margin:0 0 12px'>{escape(ASUNTOS.get(tipo, 'OmniCitas'))}</h2>"
+        f"<p>{saludo}</p><p>{escape(texto)}</p>"
+        f"<table style='border-collapse:collapse;font-size:14px'>{detalle}</table>"
+        "<p style='color:#888;font-size:12px;margin-top:24px'>"
+        "Mensaje automático de OmniCitas. No responda a este correo.</p></div>"
+    )
+
+
+def construir_notificacion(message_id: str, tipo: str, cita: dict, contacto: Contacto) -> Notificacion:
+    """Arma la notificación completa. Lanza MensajeInvalido si el tipo es desconocido."""
+    texto = texto_notificacion(tipo, cita)
+    return Notificacion(
+        message_id=message_id,
+        tipo=tipo,
+        asunto=asunto_notificacion(tipo, cita),
+        texto=texto,
+        html=html_notificacion(tipo, cita, texto, contacto.nombre),
+        contacto=contacto,
+        cita=cita,
+    )
 
 
 def leer_mensaje(cuerpo: bytes) -> tuple[str, str, dict]:

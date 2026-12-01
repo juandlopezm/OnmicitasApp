@@ -6,7 +6,9 @@
 #   user-service        :8002 → db-users
 #   appointment-service :8003 → db-appointments + rabbitmq
 #   medical-service     :8004 → db-medical
-#   notification-service:8005 → rabbitmq (consume cita.* y emite notificaciones)
+#   notification-service:8005 → rabbitmq + user-service (consume cita.* y avisa
+#                               por log / correo / webhook; ver .env.example)
+#   mailpit             :8025 → bandeja de correos de prueba (solo desarrollo)
 #
 # Configuración: copie .env.example a .env (o ejecute sh scripts/generar_env.sh).
 # Ninguna contraseña está escrita en este archivo.
@@ -52,6 +54,13 @@ networks:
     driver: bridge
     name: omnicitas_net_data
     internal: true
+
+  # Salida a internet SOLO para notification-service: SMTP real (Gmail, SES…),
+  # webhooks (n8n, Make, Zapier) y proveedores de WhatsApp/SMS. Ningún otro
+  # servicio está en esta red.
+  net-egress:
+    driver: bridge
+    name: omnicitas_net_egress
 
 # ── Volumes ───────────────────────────────────────────────────────────────────
 volumes:
@@ -274,11 +283,41 @@ services:
     environment:
       # Consume cita.* (cola durable "notificaciones.citas"); ver GET /api/health
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-omnicitas}:${RABBITMQ_PASSWORD}@rabbitmq-core:5672/
+      # Correo y teléfono del titular (endpoint interno de user-service)
+      USER_SERVICE_URL: http://user-service:8002
+      # Canales activos y su configuración: ver la sección "Notificaciones" de .env.example
+      NOTIFICACIONES_CANALES: ${NOTIFICACIONES_CANALES:-log,email}
+      NOTIFICACIONES_INTENTOS: ${NOTIFICACIONES_INTENTOS:-3}
+      NOTIFICACIONES_INDICATIVO: ${NOTIFICACIONES_INDICATIVO:-57}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PUERTO: ${SMTP_PUERTO:-1025}
+      SMTP_SEGURIDAD: ${SMTP_SEGURIDAD:-ninguna}
+      SMTP_USUARIO: ${SMTP_USUARIO:-}
+      SMTP_CLAVE: ${SMTP_CLAVE:-}
+      SMTP_REMITENTE: ${SMTP_REMITENTE:-OmniCitas <no-responder@omnicitas.local>}
+      WEBHOOK_URL: ${WEBHOOK_URL:-}
+      WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-}
+      WEBHOOK_SECRETO: ${WEBHOOK_SECRETO:-}
     depends_on:
       rabbitmq-core:
         condition: service_healthy
     networks:
       - net-internal
+      - net-data
+      - net-egress
+
+  # ── Mailpit (SOLO desarrollo) ──────────────────────────────────────────────
+  # Recibe todos los correos de notification-service y los muestra en
+  # http://localhost:8025 sin enviarlos a nadie. En producción apunte SMTP_HOST
+  # a un servidor real en .env y quite este servicio.
+  mailpit:
+    image: axllent/mailpit:v1.20.0
+    container_name: omnicitas_mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"  # bandeja web
+    networks:
+      - net-devtools
       - net-data
 
   # ── Kong API Gateway (DB-less) ─────────────────────────────────────────────
