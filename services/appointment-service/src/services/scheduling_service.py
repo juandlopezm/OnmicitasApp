@@ -249,6 +249,19 @@ class SchedulingService:
                 status_code=422, detail="El nuevo horario debe ser con el mismo médico de la cita"
             )
 
+        # Same 24h rule as agendar, now for the NEW slot (before, only the current
+        # cita was checked, so a patient could move it to a slot starting in 1 hour)
+        if not admin:
+            nuevo_inicio = inicio_cita(
+                date.fromisoformat(nuevo_horario["fecha"]), _hora(nuevo_horario["hora_inicio"])
+            )
+            if nuevo_inicio - ahora() < ANTICIPACION_MINIMA:
+                self.repo.rollback()  # release the cita row lock
+                raise HTTPException(
+                    status_code=422,
+                    detail="El nuevo horario debe ser con al menos 24 horas de anticipación",
+                )
+
         # Lock new slot
         locked, err = medical_client.ocupar_horario(nuevo_horario_id)
         if err:

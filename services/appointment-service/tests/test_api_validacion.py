@@ -106,3 +106,17 @@ def test_fecha_invalida_en_filtro_da_422_no_500(client):
     assert r.status_code == 422
     assert r.json()["detail"] == "El campo 'desde' debe ser una fecha AAAA-MM-DD"
     assert client.get("/api/admin/citas", params={"desde": "2026-01-01"}).status_code == 200
+
+
+def test_reagendar_a_horario_cercano_da_422_con_mensaje(client, medical, monkeypatch):
+    # El frontend muestra "detail" tal cual en el modal de reagendar
+    from datetime import date, datetime, timedelta
+    from src.services import scheduling_service
+    cita = client.post("/api/citas", json=PAYLOAD_FRONTEND).json()   # 10 días adelante
+    medical.horarios[101]["fecha"] = (date.today() + timedelta(days=1)).isoformat()
+    manana_101 = datetime.combine(date.today() + timedelta(days=1), datetime.min.time(),
+                                  tzinfo=scheduling_service.ZONA_HORARIA).replace(hour=8, minute=30)
+    monkeypatch.setattr(scheduling_service, "ahora", lambda: manana_101 - timedelta(hours=12))
+    r = client.put(f"/api/citas/{cita['id']}/reagendar", json={"horario_id": 101})
+    assert r.status_code == 422
+    assert r.json()["detail"] == "El nuevo horario debe ser con al menos 24 horas de anticipación"

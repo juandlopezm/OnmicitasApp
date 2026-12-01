@@ -225,7 +225,7 @@ Configuración declarativa en `kong/kong.yml` (DB-less mode).
 | GET    | `/api/citas/mis-citas`            | Afiliado | Citas activas del afiliado                            |
 | GET    | `/api/citas/historial`            | Afiliado | Historial completo del afiliado                       |
 | DELETE | `/api/citas/{id}/cancelar`        | Afiliado | Cancelar (mín. 24h de anticipación)                   |
-| PUT    | `/api/citas/{id}/reagendar`       | Afiliado | Reagendar (mín. 24h de anticipación)                  |
+| PUT    | `/api/citas/{id}/reagendar`       | Afiliado | Reagendar (mín. 24h de anticipación: la cita actual y el horario nuevo) |
 | GET    | `/api/admin/citas`                | Admin    | Listar todas las citas (filtrable por estado)         |
 | POST   | `/api/admin/citas`                | Admin    | Crear cita para cualquier afiliado (sin restricción 24h) |
 | PUT    | `/api/admin/citas/{id}/estado`    | Admin    | Cambiar estado de cualquier cita                      |
