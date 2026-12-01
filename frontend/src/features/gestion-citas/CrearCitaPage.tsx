@@ -15,7 +15,7 @@ import {
   getCitasByUsuario,
 } from './services/citasService'
 import { getMisBeneficiarios } from '../gestion-afiliados/services/afiliadosService'
-import { obtenerFechaEnDias, formatearFecha, formatearHora } from '../../utils/dateUtils'
+import { fechaEnDiasColombia, fechaMinimaReservable, formatearFecha, formatearHora } from '../../utils/dateUtils'
 import { useReglasCitas } from '../../hooks/useReglasCitas'
 import type { Afiliado, Cita, Especialidad, HorarioDisponible, Medico, Sede } from '../../types'
 import { CheckCircle2, Users, AlertTriangle } from 'lucide-react'
@@ -46,9 +46,10 @@ export function CrearCitaPage() {
   // Cita que entra en conflicto con la selección actual (misma especialidad + mismo paciente)
   const [conflicto, setConflicto] = useState<Cita | null>(null)
 
-  const { diasMaximosAgendar } = useReglasCitas()
-  const minFecha = obtenerFechaEnDias(1)
-  const maxFecha = obtenerFechaEnDias(diasMaximosAgendar)
+  // Mismas reglas que el backend (.env): primer día según la anticipación, último según el horizonte
+  const { anticipacionMinimaHoras, diasMaximosAgendar } = useReglasCitas()
+  const minFecha = fechaMinimaReservable(anticipacionMinimaHoras)
+  const maxFecha = fechaEnDiasColombia(diasMaximosAgendar)
 
   useEffect(() => { getEspecialidades().then(setEspecialidades) }, [])
   useEffect(() => {

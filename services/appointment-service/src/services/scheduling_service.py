@@ -66,6 +66,11 @@ def ahora() -> datetime:
     return datetime.now(ZONA_HORARIA)
 
 
+def excede_horizonte(fecha: date, dias_maximos: int) -> bool:
+    """True si la fecha está más allá de hoy + dias_maximos (hoy en hora de Bogotá)."""
+    return fecha > ahora().date() + timedelta(days=dias_maximos)
+
+
 def inicio_cita(fecha: date, hora_inicio: time) -> datetime:
     return datetime.combine(fecha, hora_inicio, tzinfo=ZONA_HORARIA)
 
@@ -168,6 +173,13 @@ class SchedulingService:
                 raise HTTPException(
                     status_code=422,
                     detail=f"Las citas deben agendarse con al menos {texto_anticipacion()} de anticipación",
+                )
+            # Horizon (CITAS_DIAS_MAXIMOS_AGENDAR): before, only the date picker limited it
+            dias = settings.CITAS_DIAS_MAXIMOS_AGENDAR
+            if excede_horizonte(inicio.date(), dias):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Solo se pueden agendar citas hasta {dias} días adelante",
                 )
 
         # Snapshot names come from medical-service, never from the request body
@@ -272,6 +284,13 @@ class SchedulingService:
                 raise HTTPException(
                     status_code=422,
                     detail=f"El nuevo horario debe ser con al menos {texto_anticipacion()} de anticipación",
+                )
+            dias = settings.CITAS_DIAS_MAXIMOS_REAGENDAR
+            if excede_horizonte(nuevo_inicio.date(), dias):
+                self.repo.rollback()  # release the cita row lock
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Solo se puede reagendar hasta {dias} días adelante",
                 )
 
         # Lock new slot

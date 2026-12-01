@@ -274,7 +274,7 @@ Seguimiento: `SELECT * FROM eventos_pendientes WHERE publicado_en IS NULL` (colu
 | GET    | `/api/medicos/{id}`               | Detalle médico + jornadas                            |
 | GET    | `/api/especialidades`             | Listar especialidades                                |
 | GET    | `/api/sedes`                      | Listar sedes                                         |
-| GET    | `/api/horarios/disponibles`       | Slots disponibles de un médico en una fecha (desde mañana; solo los que empiezan con ≥ 24 h de anticipación, hora de Bogotá) |
+| GET    | `/api/horarios/disponibles`       | Slots disponibles de un médico en una fecha (sin fechas pasadas; solo los que empiezan con ≥ `CITAS_ANTICIPACION_HORAS` de anticipación, hora de Bogotá) |
 
 **Endpoints REST admin:**
 
@@ -308,7 +308,7 @@ Endpoint read-only (solo Query, sin Mutation). Queries disponibles:
 - `especialidades()` — lista especialidades
 - `especialidad(id)` — especialidad individual
 - `sedes()` — lista sedes
-- `horarios_disponibles(medico_id, fecha)` — slots disponibles (misma regla que REST: desde mañana y con ≥ 24 h de anticipación)
+- `horarios_disponibles(medico_id, fecha)` — slots disponibles (misma regla que REST: sin fechas pasadas y con ≥ `CITAS_ANTICIPACION_HORAS` de anticipación)
 - `buscar_medicos(especialidad_id, sede_id)` — médicos que atienden en una sede específica
 
 ---
@@ -714,9 +714,9 @@ Las reglas se cambian en `.env`, sin tocar código; luego `docker compose up -d 
 
 | Variable | Por defecto | Qué controla | Servicios |
 |----------|-------------|--------------|-----------|
-| `CITAS_ANTICIPACION_HORAS` | 24 | Horas mínimas para que el paciente agende, cancele o reagende (el admin no tiene la restricción). Acepta decimales; 0 la desactiva | appointment-service (lo que se acepta), medical-service (los horarios que se ofrecen), frontend (botones y avisos) |
-| `CITAS_DIAS_MAXIMOS_AGENDAR` | 30 | Hasta cuántos días adelante se elige fecha al agendar | frontend |
-| `CITAS_DIAS_MAXIMOS_REAGENDAR` | 7 | Ídem al reagendar | frontend |
+| `CITAS_ANTICIPACION_HORAS` | 24 | Horas mínimas para que el paciente agende, cancele o reagende (el admin no tiene la restricción). Acepta decimales; 0 la desactiva. También decide el primer día del selector: con 24 h es mañana, con 2 h se permiten citas el mismo día | appointment-service (lo que se acepta), medical-service (los horarios que se ofrecen), frontend (botones, avisos y selector) |
+| `CITAS_DIAS_MAXIMOS_AGENDAR` | 30 | Hasta cuántos días adelante se puede agendar (el admin no tiene la restricción) | appointment-service (lo que se acepta), frontend (selector) |
+| `CITAS_DIAS_MAXIMOS_REAGENDAR` | 7 | Ídem al reagendar | appointment-service, frontend |
 | `RECORDATORIO_HORAS_ANTES` | 24 | Con cuánta anticipación sale el recordatorio | appointment-service |
 | `RECORDATORIO_INTERVALO_S` | 300 | Cada cuántos segundos se buscan recordatorios pendientes | appointment-service |
 | `NOTIFICACIONES_CANALES`, `SMTP_*`, `WEBHOOK_*` | log,email | Canales de notificación (ver 6.5) | notification-service |

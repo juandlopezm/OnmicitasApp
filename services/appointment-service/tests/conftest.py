@@ -33,7 +33,8 @@ OTRO_MEDICO_ID = 11
 ESPECIALIDAD_ID = 5
 SEDE_ID = 7
 
-FECHA_FUTURA = (date.today() + timedelta(days=10)).isoformat()
+# 5 días: cumple la anticipación (24 h) y los horizontes de agendar (30) y reagendar (7)
+FECHA_FUTURA = (date.today() + timedelta(days=5)).isoformat()
 
 
 class FakeMedical:

@@ -5,7 +5,7 @@ import { Select, SelectItem } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
 import type { Cita, HorarioDisponible, Sede } from '../../../types';
 import { getHorariosDisponibles, getSedes, reagendarCita } from '../services/citasService';
-import { obtenerFechaEnDias, formatearHora } from '../../../utils/dateUtils';
+import { fechaEnDiasColombia, fechaMinimaReservable, formatearHora } from '../../../utils/dateUtils';
 import { useReglasCitas } from '../../../hooks/useReglasCitas';
 import { cn } from '@/lib/utils';
 import { CheckCircle2 } from 'lucide-react';
@@ -18,9 +18,10 @@ interface ReagendarModalProps {
 
 export function ReagendarModal({ cita, onClose, onSuccess }: ReagendarModalProps) {
   const open = cita !== null;
-  const { diasMaximosReagendar } = useReglasCitas();
-  const minFecha = obtenerFechaEnDias(1);
-  const maxFecha = obtenerFechaEnDias(diasMaximosReagendar);
+  // Mismas reglas que el backend (.env): primer día según la anticipación, último según el horizonte
+  const { anticipacionMinimaHoras, diasMaximosReagendar } = useReglasCitas();
+  const minFecha = fechaMinimaReservable(anticipacionMinimaHoras);
+  const maxFecha = fechaEnDiasColombia(diasMaximosReagendar);
 
   const [fecha, setFecha] = useState('');
   const [hora, setHora] = useState('');

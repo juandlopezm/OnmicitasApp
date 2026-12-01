@@ -121,8 +121,8 @@ class Query:
 
     @strawberry.field
     def horarios_disponibles(self, medico_id: int, fecha: str) -> list[HorarioType]:
-        # Misma regla que REST /api/horarios/disponibles: desde mañana y solo los que
-        # empiezan con ≥ CITAS_ANTICIPACION_HORAS de anticipación. FechaNoPermitida sale como
+        # Misma regla que REST /api/horarios/disponibles: sin fechas pasadas y solo los
+        # que empiezan con ≥ CITAS_ANTICIPACION_HORAS de anticipación. FechaNoPermitida sale como
         # error de GraphQL con el mensaje en español.
         try:
             fecha_d = date.fromisoformat(fecha)

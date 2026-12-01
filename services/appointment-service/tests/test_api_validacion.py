@@ -112,7 +112,7 @@ def test_reagendar_a_horario_cercano_da_422_con_mensaje(client, medical, monkeyp
     # El frontend muestra "detail" tal cual en el modal de reagendar
     from datetime import date, datetime, timedelta
     from src.services import scheduling_service
-    cita = client.post("/api/citas", json=PAYLOAD_FRONTEND).json()   # 10 días adelante
+    cita = client.post("/api/citas", json=PAYLOAD_FRONTEND).json()   # FECHA_FUTURA (5 días adelante)
     medical.horarios[101]["fecha"] = (date.today() + timedelta(days=1)).isoformat()
     manana_101 = datetime.combine(date.today() + timedelta(days=1), datetime.min.time(),
                                   tzinfo=scheduling_service.ZONA_HORARIA).replace(hour=8, minute=30)

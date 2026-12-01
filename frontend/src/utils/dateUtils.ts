@@ -21,6 +21,32 @@ export function formatearHora(hora: string): string {
   return `${String(hora12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${periodo}`;
 }
 
+// Zona horaria de negocio: el backend calcula "hoy" y la anticipación en hora de Colombia
+const ZONA_NEGOCIO = 'America/Bogota'
+const FORMATO_ISO = new Intl.DateTimeFormat('en-CA', {
+  timeZone: ZONA_NEGOCIO, year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+/** Fecha 'YYYY-MM-DD' de un instante, en hora de Colombia. */
+export function fechaEnColombia(instante: Date): string {
+  return FORMATO_ISO.format(instante)
+}
+
+/** Hoy + n días ('YYYY-MM-DD'), contando los días en hora de Colombia como el backend. */
+export function fechaEnDiasColombia(n: number): string {
+  const [anio, mes, dia] = fechaEnColombia(new Date()).split('-').map(Number)
+  const d = new Date(Date.UTC(anio, mes - 1, dia + n))
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Primer día que puede tener horarios reservables: el de (ahora + anticipación)
+ * en hora de Colombia. Con 24 h es mañana; con 2 h, hoy; con 48 h, pasado mañana.
+ */
+export function fechaMinimaReservable(horasAnticipacion: number): string {
+  return fechaEnColombia(new Date(Date.now() + horasAnticipacion * 60 * 60 * 1000))
+}
+
 export function obtenerFechaEnDias(n: number): string {
   const d = new Date()
   d.setDate(d.getDate() + n)

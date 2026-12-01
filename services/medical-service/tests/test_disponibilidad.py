@@ -1,4 +1,4 @@
-"""'Desde mañana' is evaluated in America/Bogota, not UTC."""
+"""Availability: no past dates, CITAS_ANTICIPACION_HORAS ahead, evaluated in America/Bogota (not UTC)."""
 
 from datetime import date, datetime, timezone
 
@@ -29,11 +29,28 @@ def test_a_las_8pm_en_colombia_se_pueden_ver_horarios_de_manana(db, medico, ahor
     assert AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 10)) == []
 
 
-def test_no_se_pueden_ver_horarios_de_hoy(db, medico, ahora_utc):
-    ahora_utc(datetime(2027, 3, 10, 1, 0, tzinfo=timezone.utc))
+def test_fechas_pasadas_dan_422(db, medico, ahora_utc):
+    ahora_utc(datetime(2027, 3, 10, 1, 0, tzinfo=timezone.utc))  # 09/03 20:00 en Bogotá
     with pytest.raises(HTTPException) as exc:
-        AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 9))
+        AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 8))
     assert exc.value.status_code == 422
+    assert exc.value.detail == "No se pueden consultar horarios de fechas pasadas."
+
+
+def test_hoy_con_24h_no_ofrece_nada(db, medico, ahora_utc):
+    # Antes "hoy" daba 422 fijo; ahora lo decide la anticipación: con 24 h, nada de hoy cumple
+    ahora_utc(datetime(2027, 3, 9, 13, 0, tzinfo=timezone.utc))  # 08:00 en Bogotá
+    _horarios(db, medico, date(2027, 3, 9), "09:00", "18:00")
+    assert AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 9)) == []
+
+
+def test_con_2h_se_ofrecen_horarios_del_mismo_dia(db, medico, ahora_utc, monkeypatch):
+    from src.config.settings import settings
+    monkeypatch.setattr(settings, "CITAS_ANTICIPACION_HORAS", 2)
+    ahora_utc(datetime(2027, 3, 9, 13, 0, tzinfo=timezone.utc))  # 08:00 en Bogotá
+    _horarios(db, medico, date(2027, 3, 9), "09:00", "10:00", "18:00")
+    # 09:00 (1 h) no; 10:00 (2 h exactas) y 18:00 sí
+    assert _horas(AvailabilityService(db).get_disponibles(medico.id, date(2027, 3, 9))) == ["10:00", "18:00"]
 
 
 # ── Solo horarios con 24 h de anticipación (misma regla que appointment-service) ──

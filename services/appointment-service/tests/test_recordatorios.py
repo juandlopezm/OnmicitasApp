@@ -121,7 +121,7 @@ def test_cita_inminente_no_recibe_confirmacion_y_recordatorio_juntos(db, medical
 
 
 def test_reagendar_programa_un_recordatorio_para_la_nueva_fecha(db, medical, users, eventos, reloj):
-    lejos = (HOY + timedelta(days=10)).isoformat()
+    lejos = (HOY + timedelta(days=5)).isoformat()
     medical.horarios[100]["fecha"] = lejos
     medical.horarios[101]["fecha"] = lejos
     svc = SchedulingService(db)

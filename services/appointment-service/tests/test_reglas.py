@@ -93,3 +93,51 @@ def test_valor_invalido_detiene_el_arranque(monkeypatch, valor, error):
 def test_variable_vacia_usa_el_valor_por_defecto(monkeypatch):
     monkeypatch.setenv("CITAS_ANTICIPACION_HORAS", "")
     assert modulo_settings._numero("CITAS_ANTICIPACION_HORAS", 24) == 24
+
+
+# ── Horizonte: hasta cuántos días adelante (antes solo lo limitaba el selector) ──
+
+def _fecha_horarios(medical, fecha: str):
+    for h in medical.horarios.values():
+        h["fecha"] = fecha
+
+
+@pytest.fixture
+def hoy_9_de_marzo(monkeypatch):
+    monkeypatch.setattr(scheduling_service, "ahora", lambda: datetime(2027, 3, 9, 10, 0, tzinfo=BOGOTA))
+
+
+@pytest.mark.parametrize("fecha,permitido", [("2027-04-08", True), ("2027-04-09", False)])
+def test_agendar_hasta_30_dias(db, medical, users, eventos, hoy_9_de_marzo, fecha, permitido):
+    _fecha_horarios(medical, fecha)  # 08/04 = hoy + 30
+    if permitido:
+        assert _agendar(db)["fecha"] == fecha
+    else:
+        with pytest.raises(HTTPException) as exc:
+            _agendar(db)
+        assert exc.value.detail == "Solo se pueden agendar citas hasta 30 días adelante"
+        assert medical.ocupaciones == []  # se rechaza antes de ocupar el horario
+
+
+def test_horizonte_configurable(db, medical, users, eventos, hoy_9_de_marzo, monkeypatch):
+    monkeypatch.setattr(settings, "CITAS_DIAS_MAXIMOS_AGENDAR", 60)
+    _fecha_horarios(medical, "2027-04-20")
+    assert _agendar(db)["estado"] == "programada"
+
+
+def test_admin_no_tiene_horizonte(db, medical, users, eventos, hoy_9_de_marzo):
+    _fecha_horarios(medical, "2027-12-01")
+    assert SchedulingService(db).agendar(COTIZANTE_ID, {"horario_id": 100}, admin=True)["estado"] == "programada"
+
+
+def test_reagendar_hasta_7_dias(db, medical, users, eventos, hoy_9_de_marzo):
+    medical.horarios[100]["fecha"] = "2027-03-12"
+    medical.horarios[101]["fecha"] = "2027-03-17"   # hoy + 8
+    medical.horarios[102]["fecha"] = "2027-03-16"   # hoy + 7
+    svc = SchedulingService(db)
+    cita = svc.agendar(COTIZANTE_ID, {"horario_id": 100})
+    with pytest.raises(HTTPException) as exc:
+        svc.reagendar(cita["id"], {"horario_id": 101}, afiliado_id=COTIZANTE_ID)
+    assert exc.value.detail == "Solo se puede reagendar hasta 7 días adelante"
+    assert medical.horarios[101]["estado"] == "disponible"
+    assert svc.reagendar(cita["id"], {"horario_id": 102}, afiliado_id=COTIZANTE_ID)["fecha"] == "2027-03-16"

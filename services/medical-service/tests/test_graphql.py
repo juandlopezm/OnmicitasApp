@@ -79,7 +79,7 @@ def test_buscar_medicos_por_sede(gql, medico):
     assert [m["nombres"] for m in data["buscarMedicos"]] == ["Ana"]
 
 
-# ── horariosDisponibles: misma regla que REST (desde mañana y ≥ 24 h) ─────────
+# ── horariosDisponibles: misma regla que REST (sin fechas pasadas y ≥ 24 h) ───
 
 @pytest.fixture
 def reloj_bogota(monkeypatch):
@@ -104,12 +104,12 @@ def test_horarios_disponibles_solo_con_24h(gql, db, medico, reloj_bogota):
                        hora_inicio=inicio, hora_fin=inicio, estado="disponible"))
     db.commit()
     data = gql(_consulta_horarios(medico.id, "2027-03-10"))
-    # Antes devolvía los 4 (ni siquiera exigía "desde mañana")
+    # Antes devolvía los 4 (no aplicaba ninguna regla)
     assert [h["horaInicio"] for h in data["horariosDisponibles"]] == ["20:30:00", "21:00:00"]
 
 
 @pytest.mark.parametrize("fecha,mensaje", [
-    ("2027-03-09", "Solo se pueden consultar horarios a partir de mañana."),
+    ("2027-03-08", "No se pueden consultar horarios de fechas pasadas."),
     ("09/03/2027", "La fecha debe tener el formato AAAA-MM-DD."),
 ])
 def test_horarios_disponibles_fecha_no_valida(db, medico, reloj_bogota, monkeypatch, fecha, mensaje):

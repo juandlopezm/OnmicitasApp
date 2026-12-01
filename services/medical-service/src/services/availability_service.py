@@ -29,7 +29,7 @@ def hoy_local() -> date:
 
 
 class FechaNoPermitida(ValueError):
-    """La fecha consultada no es a partir de mañana (REST → 422, GraphQL → error)."""
+    """La fecha consultada ya pasó (REST → 422, GraphQL → error)."""
 
 
 class AvailabilityService:
@@ -41,15 +41,16 @@ class AvailabilityService:
         Horarios disponibles que un paciente puede reservar. La usan REST y GraphQL
         para que las dos interfaces apliquen la misma regla.
         """
-        # La fecha debe ser al menos el día de mañana en la zona de negocio
-        # (America/Bogota). Con UTC, desde las 19:00 hora Colombia "hoy" ya era
-        # el día siguiente y se bloqueaban los horarios de mañana.
+        # "Hoy" se calcula en la zona de negocio (America/Bogota): con UTC, desde
+        # las 19:00 hora Colombia "hoy" ya era el día siguiente.
         ahora = ahora_local()
-        if fecha <= ahora.date():
-            raise FechaNoPermitida("Solo se pueden consultar horarios a partir de mañana.")
+        if fecha < ahora.date():
+            raise FechaNoPermitida("No se pueden consultar horarios de fechas pasadas.")
 
-        # "Mañana" no basta: con 24 h, a las 15:00 de hoy, mañana a las 08:00 faltan
-        # 17 h y appointment-service rechazaría la cita. Solo se ofrecen los reservables.
+        # Antes la fecha debía ser "desde mañana" (fijo). Ahora todo lo decide
+        # CITAS_ANTICIPACION_HORAS: con 24 h hoy queda vacío (igual que antes) y a
+        # las 15:00 mañana 08:00 tampoco sale (faltan 17 h); con 2 h se ofrecen
+        # los horarios de esta misma tarde. Solo se devuelven los reservables.
         limite = ahora + anticipacion_minima()
         zona = ahora.tzinfo
         return [
