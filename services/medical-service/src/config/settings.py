@@ -27,6 +27,8 @@ class Settings:
     DATABASE_URL: str = _requerida("DATABASE_URL")
     PUBLIC_KEY_PATH: str = os.environ.get("PUBLIC_KEY_PATH", "/app/keys/public.pem")
     JWT_ALGORITHM: str = "RS256"
+    # Segundos de tolerancia entre relojes de servidores al validar exp / iat
+    JWT_TOLERANCIA_RELOJ_S: int = int(os.environ.get("JWT_TOLERANCIA_RELOJ_S", "10"))
     # Zona horaria de negocio: fechas y horas de horarios/citas son hora local.
     TIMEZONE: str = os.environ.get("TIMEZONE", "America/Bogota")
     # Anticipación mínima de una cita. Es la MISMA variable que lee appointment-service

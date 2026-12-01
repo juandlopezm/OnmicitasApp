@@ -203,6 +203,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_AUTH_PASSWORD}@db-auth:5432/omnicitas_auth
       PRIVATE_KEY_PATH: /app/keys/private.pem
       PUBLIC_KEY_PATH: /app/keys/public.pem
+      JWT_TOLERANCIA_RELOJ_S: ${JWT_TOLERANCIA_RELOJ_S:-10}
       USER_SERVICE_URL: http://user-service:8002
     volumes:
       - ./services/auth-service/keys:/app/keys:ro
@@ -222,6 +223,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_USERS_PASSWORD}@db-users:5432/omnicitas_users
       PUBLIC_KEY_PATH: /app/keys/public.pem
+      JWT_TOLERANCIA_RELOJ_S: ${JWT_TOLERANCIA_RELOJ_S:-10}
     volumes:
       - ./services/user-service/keys:/app/keys:ro
     depends_on:
@@ -242,6 +244,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_APPOINTMENTS_PASSWORD}@db-appointments:5432/omnicitas_appointments
       PUBLIC_KEY_PATH: /app/keys/public.pem
+      JWT_TOLERANCIA_RELOJ_S: ${JWT_TOLERANCIA_RELOJ_S:-10}
       MEDICAL_SERVICE_URL: http://medical-service:8004
       USER_SERVICE_URL: http://user-service:8002
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-omnicitas}:${RABBITMQ_PASSWORD}@rabbitmq-core:5672/
@@ -285,6 +288,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-omnicitas}:${DB_MEDICAL_PASSWORD}@db-medical:5432/omnicitas_medical
       PUBLIC_KEY_PATH: /app/keys/public.pem
+      JWT_TOLERANCIA_RELOJ_S: ${JWT_TOLERANCIA_RELOJ_S:-10}
       # Misma variable que appointment-service: solo se ofrecen horarios reservables
       CITAS_ANTICIPACION_HORAS: ${CITAS_ANTICIPACION_HORAS:-24}
     volumes:

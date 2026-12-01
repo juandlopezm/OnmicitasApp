@@ -47,7 +47,7 @@ OmniCitas es un sistema de citas médicas diseñado como arquitectura de **5 mic
 | Frontend         | React 19 + TypeScript + Vite + react-router-dom + Tailwind CSS     |
 | UI Components    | shadcn/ui (Card, Button, Badge) + lucide-react                     |
 | API Gateway      | Kong 3.7 (DB-less, declarativo `kong/kong.yml`) — JWT validado vía pre-function Lua |
-| Microservicios   | FastAPI + SQLAlchemy + python-jose[cryptography]                   |
+| Microservicios   | FastAPI + SQLAlchemy + PyJWT[crypto]                               |
 | GraphQL          | Strawberry 0.243.1 + Pydantic 2.9.2 (solo en medical-service)     |
 | Bases de datos   | PostgreSQL 16 × 4 (Database-per-Service)                           |
 | Mensajería       | RabbitMQ 3.13 — exchange `omnicitas.events` tipo topic, durable    |

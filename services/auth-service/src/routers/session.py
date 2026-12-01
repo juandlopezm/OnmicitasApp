@@ -10,12 +10,11 @@ Endpoints:
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError
 from sqlalchemy.orm import Session
 
 from src.config.database import get_db
 from src.repositories.revoked_token_repository import RevokedTokenRepository
-from src.services.token_service import verify_token
+from src.services.token_service import TokenInvalido, verify_token
 
 router = APIRouter(tags=["Session"])
 _bearer = HTTPBearer(auto_error=False)
@@ -32,9 +31,8 @@ def _extract_token(credentials: HTTPAuthorizationCredentials | None) -> str:
 def _decode_or_401(token: str) -> dict:
     try:
         return verify_token(token)
-    except JWTError as exc:
-        detail = "Token expirado" if "expired" in str(exc) else "Token inválido"
-        raise HTTPException(status_code=401, detail=detail)
+    except TokenInvalido as exc:
+        raise HTTPException(status_code=401, detail=exc.detalle)
 
 
 # ── Logout — afiliado y admin ─────────────────────────────────────────────────

@@ -4,14 +4,13 @@ Profile Router — afiliado reads and updates their own profile.
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError
 from sqlalchemy.orm import Session
 
 from src.config.database import get_db
 from src.repositories.afiliado_repository import AfiliadoRepository
 from src.services.afiliado_service import AfiliadoService
 from src.schemas import PerfilActualizar
-from src.services.token_service import verify_token
+from src.services.token_service import TokenInvalido, verify_token
 
 router = APIRouter(tags=["Perfil"])
 _bearer = HTTPBearer()
@@ -20,9 +19,8 @@ _bearer = HTTPBearer()
 def require_afiliado(credentials: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
     try:
         payload = verify_token(credentials.credentials)
-    except JWTError as exc:
-        detail = "Token expirado" if "expired" in str(exc) else "Token inválido"
-        raise HTTPException(status_code=401, detail=detail)
+    except TokenInvalido as exc:
+        raise HTTPException(status_code=401, detail=exc.detalle)
     if payload.get("role") != "afiliado":
         raise HTTPException(status_code=403, detail="Acceso restringido a afiliados")
     return payload

@@ -5,7 +5,6 @@ Public endpoints: no JWT required (Kong routes without jwt plugin).
 
 from fastapi import APIRouter, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -13,7 +12,7 @@ from src.config.database import get_db
 from src.repositories.admin_repository import AdminRepository
 from src.repositories.credential_repository import CredentialRepository
 from src.services.auth_service import AdminAuthService, AfiliadoAuthService
-from src.services.token_service import verify_token
+from src.services.token_service import TokenInvalido, verify_token
 
 router = APIRouter(tags=["Authentication"])
 _bearer = HTTPBearer()
@@ -22,10 +21,9 @@ _bearer = HTTPBearer()
 def require_afiliado(credentials: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
     try:
         payload = verify_token(credentials.credentials)
-    except JWTError as exc:
+    except TokenInvalido as exc:
         from fastapi import HTTPException
-        detail = "Token expirado" if "expired" in str(exc) else "Token inválido"
-        raise HTTPException(status_code=401, detail=detail)
+        raise HTTPException(status_code=401, detail=exc.detalle)
     from fastapi import HTTPException
     if payload.get("role") != "afiliado":
         raise HTTPException(status_code=403, detail="Acceso restringido a afiliados")
@@ -78,9 +76,9 @@ def admin_login(body: AdminLoginRequest, db: Session = Depends(get_db)):
 def admin_me(credentials: HTTPAuthorizationCredentials = Depends(_bearer), db: Session = Depends(get_db)):
     try:
         payload = verify_token(credentials.credentials)
-    except JWTError:
+    except TokenInvalido as exc:
         from fastapi import HTTPException
-        raise HTTPException(status_code=401, detail="Token inválido")
+        raise HTTPException(status_code=401, detail=exc.detalle)
     from fastapi import HTTPException
     if payload.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Acceso restringido a administradores")
