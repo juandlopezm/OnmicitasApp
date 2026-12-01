@@ -10,6 +10,10 @@
 #   4. imagenes   construye todas las imágenes de docker-compose
 #
 # Un fallo en cualquiera marca el commit / PR en rojo. Nada de esto despliega.
+#
+# Versiones: las actions oficiales en su línea v7 (corren en Node 24; GitHub
+# retiró Node 20 de sus runners) y Node 24 LTS para el frontend, igual que su
+# Dockerfile. Node 20 dejó de tener soporte el 30/04/2026.
 # =============================================================================
 
 name: CI
@@ -42,8 +46,8 @@ jobs:
       run:
         working-directory: services/${{ matrix.servicio }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"   # misma versión que las imágenes (python:3.12-slim)
           cache: pip
@@ -61,10 +65,10 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: "20"       # misma versión que el Dockerfile (node:20-alpine)
+          node-version: "24"       # misma versión que el Dockerfile (node:24-alpine)
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Dependencias (exactas del package-lock)
@@ -79,8 +83,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Dependencias de los verificadores
@@ -95,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: .env de ejemplo (docker compose exige las variables; aquí no hay secretos reales)
         run: cp .env.example .env
       - name: Configuración de compose válida
