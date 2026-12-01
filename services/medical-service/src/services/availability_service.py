@@ -25,27 +25,38 @@ def hoy_local() -> date:
     return ahora_local().date()
 
 
+class FechaNoPermitida(ValueError):
+    """La fecha consultada no es a partir de mañana (REST → 422, GraphQL → error)."""
+
+
 class AvailabilityService:
     def __init__(self, db: Session):
         self.repo = HorarioRepository(db)
 
-    def get_disponibles(self, medico_id: int, fecha: date) -> list[dict]:
-        # Restricción: la fecha debe ser al menos el día de mañana en la zona de
-        # negocio (America/Bogota). Con UTC, desde las 19:00 hora Colombia "hoy"
-        # ya era el día siguiente y se bloqueaban los horarios de mañana.
+    def reservables(self, medico_id: int, fecha: date) -> list:
+        """
+        Horarios disponibles que un paciente puede reservar. La usan REST y GraphQL
+        para que las dos interfaces apliquen la misma regla.
+        """
+        # La fecha debe ser al menos el día de mañana en la zona de negocio
+        # (America/Bogota). Con UTC, desde las 19:00 hora Colombia "hoy" ya era
+        # el día siguiente y se bloqueaban los horarios de mañana.
         ahora = ahora_local()
         if fecha <= ahora.date():
-            raise HTTPException(
-                status_code=422,
-                detail="Solo se pueden consultar horarios a partir de mañana.",
-            )
+            raise FechaNoPermitida("Solo se pueden consultar horarios a partir de mañana.")
 
         # "Mañana" no basta: a las 15:00 de hoy, mañana a las 08:00 faltan 17 h y
         # appointment-service rechazaría la cita. Solo se ofrecen los reservables.
         limite = ahora + ANTICIPACION_MINIMA
         zona = ahora.tzinfo
-        horarios = self.repo.get_disponibles(medico_id, fecha)
         return [
-            h.to_dict() for h in horarios
+            h for h in self.repo.get_disponibles(medico_id, fecha)
             if datetime.combine(h.fecha, h.hora_inicio, tzinfo=zona) >= limite
         ]
+
+    def get_disponibles(self, medico_id: int, fecha: date) -> list[dict]:
+        """REST: lista de dicts; fecha no permitida → 422."""
+        try:
+            return [h.to_dict() for h in self.reservables(medico_id, fecha)]
+        except FechaNoPermitida as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc

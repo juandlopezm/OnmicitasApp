@@ -306,7 +306,7 @@ Endpoint read-only (solo Query, sin Mutation). Queries disponibles:
 - `especialidades()` — lista especialidades
 - `especialidad(id)` — especialidad individual
 - `sedes()` — lista sedes
-- `horarios_disponibles(medico_id, fecha)` — slots disponibles
+- `horarios_disponibles(medico_id, fecha)` — slots disponibles (misma regla que REST: desde mañana y con ≥ 24 h de anticipación)
 - `buscar_medicos(especialidad_id, sede_id)` — médicos que atienden en una sede específica
 
 ---

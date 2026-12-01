@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from src.graphql.types import MedicoType, EspecialidadType, SedeType, HorarioType, JornadaType
 from src.repositories.medico_repository import MedicoRepository
 from src.repositories.catalogo_repository import EspecialidadRepository, SedeRepository
-from src.repositories.horario_repository import HorarioRepository
+from src.services.availability_service import AvailabilityService
 from src.config.database import SessionLocal
 from datetime import date
 
@@ -121,10 +121,16 @@ class Query:
 
     @strawberry.field
     def horarios_disponibles(self, medico_id: int, fecha: str) -> list[HorarioType]:
-        db = _db()
+        # Misma regla que REST /api/horarios/disponibles: desde mañana y solo los
+        # que empiezan con ≥ 24 h de anticipación. FechaNoPermitida sale como
+        # error de GraphQL con el mensaje en español.
         try:
             fecha_d = date.fromisoformat(fecha)
-            horarios = HorarioRepository(db).get_disponibles(medico_id, fecha_d)
+        except ValueError:
+            raise ValueError("La fecha debe tener el formato AAAA-MM-DD.") from None
+        db = _db()
+        try:
+            horarios = AvailabilityService(db).reservables(medico_id, fecha_d)
             return [
                 HorarioType(
                     id=h.id,
