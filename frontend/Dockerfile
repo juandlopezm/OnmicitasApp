@@ -22,6 +22,9 @@ RUN npm run build
 # ── Stage 2: Producción con Nginx (Node no llega a esta imagen) ───────────────
 FROM nginx:1.31.10-alpine
 
+# Parches de seguridad de Alpine publicados después de la imagen base (libxml2…)
+RUN apk upgrade --no-cache
+
 # Copiar el build generado por Vite
 COPY --from=builder /app/dist /usr/share/nginx/html
 

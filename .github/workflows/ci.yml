@@ -144,10 +144,13 @@ jobs:
             n=$(wc -l < hallazgos.tsv)
             echo "${imagen}: ${n} hallazgo(s)"
             echo "::endgroup::"
+            detalle=""
             while IFS=$'\t' read -r paquete id severidad instalada corregida; do
-              echo "::error title=Trivy · ${imagen}::${severidad} ${id} en ${paquete} ${instalada} (corregido en ${corregida})"
+              detalle="${detalle}${severidad} ${id} en ${paquete} ${instalada} → ${corregida}; "
               echo "| ${imagen} | ${paquete} | ${id} | ${severidad} | ${instalada} | ${corregida} |" >> "$GITHUB_STEP_SUMMARY"
             done < hallazgos.tsv
+            # Una anotación POR IMAGEN: GitHub muestra como mucho 10 por paso
+            [ "$n" -gt 0 ] && echo "::error title=Trivy · ${imagen} (${n})::${detalle}"
             total=$((total + n))
           done
           [ "$total" -eq 0 ] && echo "| — | ninguna | | | | |" >> "$GITHUB_STEP_SUMMARY"

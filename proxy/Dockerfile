@@ -2,8 +2,9 @@
 # La CI valida esta configuración con `nginx -t` y escanea la imagen con Trivy.
 FROM nginx:1.31.10-alpine
 
-# openssl needed for self-signed cert generation in dev
-RUN apk add --no-cache openssl
+# Parches de seguridad de Alpine publicados después de la imagen base (libxml2…);
+# openssl: para generar el certificado autofirmado en desarrollo
+RUN apk upgrade --no-cache && apk add --no-cache openssl
 
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY generate_certs.sh /docker-entrypoint.d/10-generate-certs.sh
