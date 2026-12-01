@@ -13,6 +13,7 @@ from src.routers.registration import router as registration_router
 from src.routers.search import router as search_router
 from src.routers.profile import router as profile_router
 from src.routers.internal import router as internal_router
+from src.routers.estadisticas import router as estadisticas_router
 
 
 @asynccontextmanager
@@ -34,6 +35,7 @@ app.include_router(registration_router)
 app.include_router(search_router)
 app.include_router(profile_router)
 app.include_router(internal_router)
+app.include_router(estadisticas_router)
 
 
 @app.get("/api/health", tags=["Health"])

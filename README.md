@@ -512,10 +512,30 @@ El token JWT se inyecta automáticamente desde `localStorage`. Manejo de errores
 /admin/citas/nueva             AdminCrearCitaPage **
 /admin/medicos                 AdminMedicosPage **
 /admin/medicos/:id             AdminMedicoDetallePage **
+/admin/horarios                AdminHorariosPage **
+/admin/indicadores             IndicadoresPage ** (carga bajo demanda)
 ```
 
 `*` = requiere token de afiliado (`PrivateRoute`)
 `**` = requiere token de admin (`AdminPrivateRoute`)
+
+### Dashboard de indicadores (`/admin/indicadores`)
+
+Decisiones de arquitectura, alternativas descartadas y la **definición exacta de
+cada indicador**: [`docs/adr/0001-dashboard-de-indicadores.md`](docs/adr/0001-dashboard-de-indicadores.md).
+
+- **Fuentes:** cada servicio calcula los indicadores de sus propios datos con
+  agregaciones SQL (`GET /api/admin/estadisticas/{citas|afiliados|agenda}`, solo
+  admin, contrato tipado); el frontend compone las tres respuestas y, si un
+  servicio falla, muestra los demás.
+- **Tiempo real:** SSE (`GET /api/admin/estadisticas/stream`). Cada réplica de
+  appointment-service revisa el outbox cada 2 s (una consulta por réplica, no por
+  navegador) y avisa "cambio"; la pantalla recarga como mucho cada 5 s. Sin SSE
+  refresca cada 60 s. El flujo se renueva cada 5 min (Kong revalida el token).
+- **Calidad del dato:** si hay citas pasadas sin marcar como atendidas / no
+  asistió, la pantalla lo advierte (los porcentajes solo cuentan las marcadas).
+- **Contrato frontend ↔ backend:** `python scripts/verificar_contrato_dashboard.py`
+  compara los modelos Pydantic con `features/indicadores/types.ts`.
 
 ### Features por carpeta
 
@@ -719,6 +739,9 @@ Las reglas se cambian en `.env`, sin tocar código; luego `docker compose up -d 
 | `CITAS_DIAS_MAXIMOS_REAGENDAR` | 7 | Ídem al reagendar | appointment-service, frontend |
 | `RECORDATORIO_HORAS_ANTES` | 24 | Con cuánta anticipación sale el recordatorio | appointment-service |
 | `RECORDATORIO_INTERVALO_S` | 300 | Cada cuántos segundos se buscan recordatorios pendientes | appointment-service |
+| `DASHBOARD_SSE_INTERVALO_S` | 2 | Cada cuántos segundos se buscan cambios para el dashboard en vivo | appointment-service |
+| `DASHBOARD_SSE_DURACION_S` | 300 | Duración de cada conexión en vivo antes de renovarse (Kong revalida el token) | appointment-service |
+| `DASHBOARD_SSE_LATIDO_S` | 15 | Latido de la conexión en vivo (menor que los 60 s de inactividad de Nginx/Kong) | appointment-service |
 | `NOTIFICACIONES_CANALES`, `SMTP_*`, `WEBHOOK_*` | log,email | Canales de notificación (ver 6.5) | notification-service |
 
 - **Una sola fuente:** `CITAS_ANTICIPACION_HORAS` la leen appointment-service y medical-service de la misma variable, y el frontend la obtiene de `GET /api/citas/reglas`. Así lo que se muestra y lo que se acepta no se desincronizan.

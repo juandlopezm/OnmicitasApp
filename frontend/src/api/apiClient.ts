@@ -200,6 +200,29 @@ async function requestConHeaders<T>(
   return { data: data as T, headers: res.headers };
 }
 
+/**
+ * Abre un flujo Server-Sent Events con la misma autenticación que el resto de
+ * peticiones. Se usa fetch y no EventSource porque EventSource no envía la
+ * cabecera Authorization (y poner el token en la URL lo deja en los logs).
+ * Devuelve el lector del cuerpo; `signal` lo cierra.
+ */
+export async function abrirFlujo(
+  path: string,
+  signal: AbortSignal,
+): Promise<ReadableStreamDefaultReader<Uint8Array>> {
+  const guardado = getStoredToken(path);
+  const headers: Record<string, string> = { Accept: "text/event-stream" };
+  if (guardado.token) headers["Authorization"] = `Bearer ${guardado.token}`;
+
+  const res = await fetch(`${BASE_URL}${path}`, { headers, signal, cache: "no-store" });
+  if (!res.ok || !res.body) {
+    manejarNoAutorizado(path, res.status, guardado.tipo);
+    const data = await res.json().catch(() => ({}));
+    throw buildApiError(res.status, detalleServidor(data));
+  }
+  return res.body.getReader();
+}
+
 /** Una página de resultados y el total (header X-Total-Count de las listas paginadas). */
 export interface Pagina<T> {
   datos: T[];

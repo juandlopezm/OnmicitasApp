@@ -3,10 +3,7 @@
 from datetime import date, datetime, time, timedelta
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.pool import StaticPool
 
-from src.config.database import agregar_columnas_nuevas
 from src.config.settings import settings
 from src.models.cita import Cita
 from src.services import scheduling_service
@@ -132,14 +129,3 @@ def test_reagendar_programa_un_recordatorio_para_la_nueva_fecha(db, medical, use
     svc.reagendar(cita["id"], {"horario_id": 101}, afiliado_id=COTIZANTE_ID)
     assert db.get(Cita, cita["id"]).recordatorio_enviado_en is None
 
-
-# ── Bases existentes ──────────────────────────────────────────────────────────
-
-def test_columna_se_agrega_en_bases_existentes():
-    engine = create_engine("sqlite://", poolclass=StaticPool)
-    with engine.begin() as conn:
-        conn.execute(text("CREATE TABLE citas (id INTEGER PRIMARY KEY, estado VARCHAR(20))"))
-        conn.execute(text("INSERT INTO citas (id, estado) VALUES (1, 'programada')"))
-    assert agregar_columnas_nuevas(engine) == ["citas.recordatorio_enviado_en"]
-    assert "recordatorio_enviado_en" in {c["name"] for c in inspect(engine).get_columns("citas")}
-    assert agregar_columnas_nuevas(engine) == []

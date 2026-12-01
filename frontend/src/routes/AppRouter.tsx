@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { PrivateRoute } from './PrivateRoute';
 import { AdminPrivateRoute } from './AdminPrivateRoute';
@@ -21,6 +22,16 @@ import { AfiliadosListPage } from '../features/gestion-afiliados/AfiliadosListPa
 import { CrearAfiliadoPage } from '../features/gestion-afiliados/CrearAfiliadoPage';
 import { EditarAfiliadoPage } from '../features/gestion-afiliados/EditarAfiliadoPage';
 import { PerfilPage } from '../features/gestion-afiliados/PerfilPage';
+
+// Indicadores: carga bajo demanda. Recharts (~100 KB gzip) solo lo descarga
+// quien abre el dashboard, no los pacientes.
+const IndicadoresPage = lazy(() =>
+  import('../features/indicadores/IndicadoresPage').then(m => ({ default: m.IndicadoresPage })),
+);
+
+function Cargando() {
+  return <p className="p-8 text-sm text-muted-foreground">Cargando…</p>;
+}
 
 export function AppRouter() {
   return (
@@ -53,6 +64,10 @@ export function AppRouter() {
           <Route path="/admin/medicos" element={<AdminMedicosPage />} />
           <Route path="/admin/medicos/:id" element={<AdminMedicoDetallePage />} />
           <Route path="/admin/horarios" element={<AdminHorariosPage />} />
+          <Route
+            path="/admin/indicadores"
+            element={<Suspense fallback={<Cargando />}><IndicadoresPage /></Suspense>}
+          />
         </Route>
 
         {/* Fallback */}

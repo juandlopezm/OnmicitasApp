@@ -20,6 +20,8 @@ from src.routers.scheduling import router as scheduling_router
 from src.routers.management import router as management_router
 from src.routers.admin_citas import router as admin_router
 from src.routers.reglas import router as reglas_router
+from src.routers.estadisticas import difusor, router as estadisticas_router
+from src.services.completar_edades import completar_edades
 from src.resilience.circuit_breakers import MEDICAL_SERVICE_CB, USER_SERVICE_CB
 
 
@@ -44,6 +46,14 @@ async def _repetir(nombre: str, trabajo, intervalo_s: float) -> None:
         await asyncio.sleep(intervalo_s)
 
 
+async def _una_vez(nombre: str, trabajo) -> None:
+    """Ejecuta trabajo(db) una vez en segundo plano; un fallo se registra, no detiene el servicio."""
+    try:
+        await asyncio.to_thread(_con_sesion, trabajo)
+    except Exception as exc:
+        logger.warning("[%s] Falló: %s", nombre, exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
@@ -54,6 +64,10 @@ async def lifespan(app: FastAPI):
         # Citas que entran en la ventana del recordatorio → evento cita.reminder
         asyncio.create_task(_repetir("Recordatorios", recordatorios.registrar_recordatorios,
                                      settings.RECORDATORIO_INTERVALO_S)),
+        # Dashboard en tiempo real: detecta cambios de citas y avisa por SSE
+        asyncio.create_task(difusor.ejecutar()),
+        # Una sola vez: edad del paciente en citas anteriores a esa columna
+        asyncio.create_task(_una_vez("Edades", completar_edades)),
     ]
     yield
     for tarea in tareas:
@@ -76,6 +90,7 @@ app.include_router(scheduling_router)
 app.include_router(management_router)
 app.include_router(admin_router)
 app.include_router(reglas_router)
+app.include_router(estadisticas_router)
 
 
 @app.get("/api/health", tags=["Health"])

@@ -17,6 +17,7 @@ from src.routers.specialties import router as specialties_router
 from src.routers.locations import router as locations_router
 from src.routers.availability import router as availability_router
 from src.routers.internal import router as internal_router
+from src.routers.estadisticas import router as estadisticas_router
 
 
 @asynccontextmanager
@@ -40,6 +41,7 @@ app.include_router(specialties_router)
 app.include_router(locations_router)
 app.include_router(availability_router)
 app.include_router(internal_router)
+app.include_router(estadisticas_router)
 
 # GraphQL (read-only)
 graphql_app = GraphQLRouter(schema, graphql_ide="graphiql")

@@ -66,6 +66,19 @@ def ahora() -> datetime:
     return datetime.now(ZONA_HORARIA)
 
 
+def edad_en(fecha_nacimiento, fecha: date) -> int | None:
+    """Edad cumplida en `fecha`. Sin fecha de nacimiento (o inválida) → None."""
+    try:
+        nacimiento = (
+            fecha_nacimiento if isinstance(fecha_nacimiento, date)
+            else date.fromisoformat(str(fecha_nacimiento))
+        )
+    except (TypeError, ValueError):
+        return None
+    edad = fecha.year - nacimiento.year - ((fecha.month, fecha.day) < (nacimiento.month, nacimiento.day))
+    return edad if 0 <= edad <= 130 else None
+
+
 def excede_horizonte(fecha: date, dias_maximos: int) -> bool:
     """True si la fecha está más allá de hoy + dias_maximos (hoy en hora de Bogotá)."""
     return fecha > ahora().date() + timedelta(days=dias_maximos)
@@ -196,6 +209,7 @@ class SchedulingService:
         # Step 4 — INSERT cita
         paciente = beneficiario or afiliado
         paciente_nombre = f"{paciente.get('nombres', '')} {paciente.get('apellidos', '')}".strip()
+        fecha_cita = date.fromisoformat(horario["fecha"])
 
         try:
             cita = Cita(
@@ -209,7 +223,8 @@ class SchedulingService:
                 medico_nombre=medico_nombre,
                 especialidad_nombre=especialidad_nombre,
                 sede_nombre=sede_nombre,
-                fecha=date.fromisoformat(horario["fecha"]),
+                paciente_edad=edad_en(paciente.get("fecha_nacimiento"), fecha_cita),
+                fecha=fecha_cita,
                 hora_inicio=_hora(horario["hora_inicio"]),
                 hora_fin=_hora(horario["hora_fin"]),
                 estado="programada",
@@ -309,6 +324,7 @@ class SchedulingService:
             sede = medical_client.get_sede(nuevo_horario["sede_id"])
             cita.sede_nombre = (sede or {}).get("nombre") or ""
         cita.sede_id = nuevo_horario["sede_id"]
+        cita.reagendamientos = (cita.reagendamientos or 0) + 1
         preparar_recordatorio(cita)  # nueva fecha → nuevo recordatorio (si aún no es inminente)
         try:
             self.db.flush()  # applies the update (and onupdate timestamps) before the snapshot
@@ -396,6 +412,7 @@ class SchedulingService:
 
     def _cancelar(self, cita: Cita) -> dict:
         cita.estado = "cancelada"
+        cita.cancelada_en = datetime.now(timezone.utc)  # dashboard: con cuánta anticipación se cancela
         self.db.flush()
         # Outbox: the cita.cancelled event is committed WITH the change
         event_publisher.cita_cancelled(self.db, cita.to_dict())

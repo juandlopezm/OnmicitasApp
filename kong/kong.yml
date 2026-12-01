@@ -298,6 +298,12 @@ services:
         methods: [GET, PUT, DELETE]
         strip_path: false
 
+      # Dashboard (ADR-0001): indicadores de afiliados
+      - name: admin-estadisticas-afiliados
+        paths: ["/api/admin/estadisticas/afiliados"]
+        methods: [GET]
+        strip_path: false
+
   # ── appointment-service ───────────────────────────────────────────────────
   - name: appointment-service
     url: http://appointment-service:8003
@@ -321,6 +327,21 @@ services:
         paths: ["/api/admin/citas"]
         methods: [GET, POST, PUT, DELETE]
         strip_path: false
+
+      # Dashboard (ADR-0001): indicadores de citas
+      - name: admin-estadisticas-citas
+        paths: ["/api/admin/estadisticas/citas"]
+        methods: [GET]
+        strip_path: false
+
+      # Dashboard en tiempo real (SSE). Sin buffering: Kong entrega cada aviso
+      # apenas llega. La conexión dura DASHBOARD_SSE_DURACION_S y lleva un latido
+      # cada 15 s, por debajo del read_timeout (60 s) del servicio.
+      - name: admin-estadisticas-stream
+        paths: ["/api/admin/estadisticas/stream"]
+        methods: [GET]
+        strip_path: false
+        response_buffering: false
 
       # Health check — expone el /api/health del appointment-service
       # (el más informativo: incluye estados de los Circuit Breakers).
@@ -375,4 +396,10 @@ services:
       - name: admin-medical-detail
         paths: ["/api/admin/medicos/", "/api/admin/horarios/"]
         methods: [GET, POST, PUT, DELETE, PATCH]
+        strip_path: false
+
+      # Dashboard (ADR-0001): ocupación de la agenda y próximo cupo
+      - name: admin-estadisticas-agenda
+        paths: ["/api/admin/estadisticas/agenda"]
+        methods: [GET]
         strip_path: false

@@ -101,9 +101,11 @@ class FakeUsers:
     def __init__(self):
         self.usuarios = {
             COTIZANTE_ID: {"id": COTIZANTE_ID, "nombres": "Carlos", "apellidos": "Ruiz",
-                           "tipo": "cotizante", "cotizante_id": None, "estado": "activo"},
+                           "tipo": "cotizante", "cotizante_id": None, "estado": "activo",
+                           "fecha_nacimiento": "1985-03-15"},
             BENEFICIARIO_ID: {"id": BENEFICIARIO_ID, "nombres": "Sofía", "apellidos": "Ruiz",
-                              "tipo": "beneficiario", "cotizante_id": COTIZANTE_ID, "estado": "activo"},
+                              "tipo": "beneficiario", "cotizante_id": COTIZANTE_ID, "estado": "activo",
+                              "fecha_nacimiento": "2015-06-01"},
             OTRO_COTIZANTE_ID: {"id": OTRO_COTIZANTE_ID, "nombres": "Marta", "apellidos": "Díaz",
                                 "tipo": "cotizante", "cotizante_id": None, "estado": "activo"},
             BENEFICIARIO_AJENO_ID: {"id": BENEFICIARIO_AJENO_ID, "nombres": "Pablo", "apellidos": "Díaz",

@@ -70,6 +70,21 @@
   --success-foreground:     oklch(1 0 0);
   --warning:                oklch(0.769 0.188 70.08);
   --warning-foreground:     oklch(0.141 0.005 285.823);
+
+  /* ── Gráficas (dashboard de indicadores) ──────────────────────────────────
+     Validados con el validador de paleta (CVD, contraste, rampa monótona).
+     Una sola serie de color + gris de contexto; el mapa de calor usa una
+     rampa de un solo tono, de claro (poco) a oscuro (mucho). */
+  --chart-serie:      #257de0;   /* serie principal */
+  --chart-contexto:   #c2c2c2;   /* capacidad libre, resto, de-énfasis */
+  --chart-pista:      #cce3fd;   /* fondo de barras de progreso (misma rampa) */
+  --chart-rejilla:    #e7e7e7;
+  --chart-eje:        #c2c2c2;
+  --chart-calor-1:    #84b9f3;
+  --chart-calor-2:    #519ced;
+  --chart-calor-3:    #257de0;
+  --chart-calor-4:    #1b64be;
+  --chart-calor-5:    #0e3d7e;
 }
 
 .dark {
@@ -92,6 +107,20 @@
   --border:                 oklch(1 0 0 / 10%);
   --input:                  oklch(1 0 0 / 15%);
   --ring:                   oklch(0.623 0.214 259.532);
+
+  /* Gráficas en modo oscuro: pasos propios validados contra la superficie
+     oscura (no una inversión automática). En el mapa de calor el valor bajo
+     se acerca al fondo y el alto es el más claro. */
+  --chart-serie:      #338ced;
+  --chart-contexto:   #52525b;
+  --chart-pista:      #0e3d7e;
+  --chart-rejilla:    #303030;
+  --chart-eje:        #474747;
+  --chart-calor-1:    #1757ac;
+  --chart-calor-2:    #2370cd;
+  --chart-calor-3:    #338ced;
+  --chart-calor-4:    #6aabf1;
+  --chart-calor-5:    #9dc8f7;
 }
 
 @layer base {

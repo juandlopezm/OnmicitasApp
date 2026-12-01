@@ -1,4 +1,6 @@
+import json
 import logging
+from collections import Counter
 
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
@@ -19,7 +21,10 @@ def init_db():
     from src.models.cita import INDICES_UNICOS
     from src.models.evento_pendiente import EventoPendiente  # noqa: F401  (tabla outbox)
     Base.metadata.create_all(bind=engine)
-    agregar_columnas_nuevas(engine)
+    agregadas = agregar_columnas_nuevas(engine)
+    completar_cancelada_en(engine)
+    if "citas.reagendamientos" in agregadas:
+        reconstruir_reagendamientos(engine)
     # Unique indexes on existing DBs (create_all only adds indexes to new tables)
     for indice, consulta_duplicados in INDICES_UNICOS:
         crear_indice_unico_seguro(engine, indice, consulta_duplicados)
@@ -29,6 +34,9 @@ def init_db():
 # tablas que ya existen. (tabla, columna, tipo SQL)
 COLUMNAS_NUEVAS = (
     ("citas", "recordatorio_enviado_en", "TIMESTAMP"),
+    ("citas", "paciente_edad", "INTEGER"),
+    ("citas", "cancelada_en", "TIMESTAMP"),
+    ("citas", "reagendamientos", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 
@@ -45,6 +53,46 @@ def agregar_columnas_nuevas(engine) -> list[str]:
                 conn.execute(text(f"ALTER TABLE {tabla} ADD COLUMN {si_no_existe}{columna} {tipo}"))
             agregadas.append(f"{tabla}.{columna}")
     return agregadas
+
+
+def completar_cancelada_en(engine) -> int:
+    """
+    Citas canceladas antes de existir cancelada_en: se usa actualizado_en como
+    mejor aproximación (era la última modificación). Idempotente.
+    """
+    with engine.begin() as conn:
+        resultado = conn.execute(text(
+            "UPDATE citas SET cancelada_en = actualizado_en "
+            "WHERE estado = 'cancelada' AND cancelada_en IS NULL"
+        ))
+        return resultado.rowcount or 0
+
+
+def reconstruir_reagendamientos(engine) -> int:
+    """
+    Al crear citas.reagendamientos, cuenta los reagendamientos pasados a partir
+    del outbox (cada uno dejó un evento cita.rescheduled con el id de la cita).
+    Solo se ejecuta cuando la columna se acaba de agregar; asigna (no suma), así
+    que repetirlo da el mismo resultado. Devuelve cuántas citas actualizó.
+    """
+    with engine.begin() as conn:
+        payloads = conn.execute(text(
+            "SELECT payload FROM eventos_pendientes WHERE routing_key = 'cita.rescheduled'"
+        )).scalars()
+        conteo = Counter()
+        for payload in payloads:
+            try:
+                conteo[int(json.loads(payload)["id"])] += 1
+            except (ValueError, KeyError, TypeError):
+                continue
+        for cita_id, veces in conteo.items():
+            conn.execute(
+                text("UPDATE citas SET reagendamientos = :veces WHERE id = :id"),
+                {"veces": veces, "id": cita_id},
+            )
+    if conteo:
+        logger.info("[init_db] reagendamientos reconstruidos para %d cita(s) desde el outbox", len(conteo))
+    return len(conteo)
 
 
 def crear_indice_unico_seguro(engine, index, consulta_duplicados: str) -> bool:

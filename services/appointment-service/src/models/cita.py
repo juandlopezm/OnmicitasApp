@@ -111,6 +111,11 @@ class Cita(Base):
     # Cuándo se registró el evento cita.reminder (UTC). NULL = recordatorio pendiente.
     # Se limpia al reagendar para avisar de la nueva fecha.
     recordatorio_enviado_en = Column(DateTime, nullable=True)
+    # Para el dashboard: edad del paciente el día de la cita (snapshot, como los
+    # nombres; evita cruzar con user-service en cada consulta) y cuándo se canceló.
+    paciente_edad = Column(Integer, nullable=True)
+    cancelada_en = Column(DateTime, nullable=True)
+    reagendamientos = Column(Integer, nullable=False, default=0, server_default="0")
     creado_en = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     actualizado_en = Column(
         DateTime,

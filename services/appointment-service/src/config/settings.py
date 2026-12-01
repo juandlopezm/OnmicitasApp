@@ -47,5 +47,13 @@ class Settings:
     CITAS_DIAS_MAXIMOS_AGENDAR: int = int(_numero("CITAS_DIAS_MAXIMOS_AGENDAR", 30, minimo=1))
     CITAS_DIAS_MAXIMOS_REAGENDAR: int = int(_numero("CITAS_DIAS_MAXIMOS_REAGENDAR", 7, minimo=1))
 
+    # ── Dashboard en tiempo real (SSE) ─────────────────────────────────────────
+    # Cada cuánto se buscan cambios (una consulta por réplica, no por navegador)
+    DASHBOARD_SSE_INTERVALO_S: float = _numero("DASHBOARD_SSE_INTERVALO_S", 2, minimo=0.5)
+    # Duración máxima de cada conexión: al reconectar, Kong vuelve a validar el token
+    DASHBOARD_SSE_DURACION_S: float = _numero("DASHBOARD_SSE_DURACION_S", 300, minimo=30)
+    # Latido para que Nginx/Kong (timeout 60 s) no cierren la conexión inactiva
+    DASHBOARD_SSE_LATIDO_S: float = _numero("DASHBOARD_SSE_LATIDO_S", 15, minimo=1)
+
 
 settings = Settings()

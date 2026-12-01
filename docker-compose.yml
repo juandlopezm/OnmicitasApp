@@ -254,6 +254,10 @@ services:
       CITAS_ANTICIPACION_HORAS: ${CITAS_ANTICIPACION_HORAS:-24}
       CITAS_DIAS_MAXIMOS_AGENDAR: ${CITAS_DIAS_MAXIMOS_AGENDAR:-30}
       CITAS_DIAS_MAXIMOS_REAGENDAR: ${CITAS_DIAS_MAXIMOS_REAGENDAR:-7}
+      # Dashboard en tiempo real (SSE, ver docs/adr/0001-dashboard-de-indicadores.md)
+      DASHBOARD_SSE_INTERVALO_S: ${DASHBOARD_SSE_INTERVALO_S:-2}
+      DASHBOARD_SSE_DURACION_S: ${DASHBOARD_SSE_DURACION_S:-300}
+      DASHBOARD_SSE_LATIDO_S: ${DASHBOARD_SSE_LATIDO_S:-15}
     volumes:
       - ./services/appointment-service/keys:/app/keys:ro
     depends_on:

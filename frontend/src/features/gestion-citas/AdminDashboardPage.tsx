@@ -3,7 +3,7 @@ import { useAdminAuth } from '../auth/hooks/useAdminAuth'
 import { AdminNavbar } from '../../layout/AdminNavbar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Users, CalendarDays, CalendarClock, UserPlus, Stethoscope } from 'lucide-react'
+import { Users, CalendarDays, CalendarClock, UserPlus, Stethoscope, BarChart3 } from 'lucide-react'
 
 export function AdminDashboardPage() {
   const { adminUsuario } = useAdminAuth()
@@ -43,6 +43,13 @@ export function AdminDashboardPage() {
       descripcion: 'Generar horarios desde las jornadas y registrar días no hábiles',
       href: '/admin/horarios',
       accion: 'Ir a Horarios',
+    },
+    {
+      icon: <BarChart3 className="size-6 text-primary" />,
+      titulo: 'Indicadores',
+      descripcion: 'Citas, inasistencia, ocupación y pacientes, en tiempo real',
+      href: '/admin/indicadores',
+      accion: 'Ver indicadores',
     },
   ]
 
