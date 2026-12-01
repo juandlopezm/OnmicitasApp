@@ -4,6 +4,8 @@ Sub-domains: scheduling, management, history, events.
 Owns: citas → db-appointments
 Saga: HTTP lock (medical-service) → INSERT cita + outbox event → compensate on failure.
 Events: a background task publishes the outbox (eventos_pendientes) to RabbitMQ.
+Reminders: another task adds cita.reminder to the outbox when a cita enters the
+reminder window (RECORDATORIO_HORAS_ANTES).
 """
 
 import asyncio
@@ -13,7 +15,7 @@ from fastapi import FastAPI
 from src import errores_validacion
 from src.config.database import SessionLocal, init_db
 from src.config.settings import settings
-from src.services import event_publisher
+from src.services import event_publisher, recordatorios
 from src.routers.scheduling import router as scheduling_router
 from src.routers.management import router as management_router
 from src.routers.admin_citas import router as admin_router
@@ -23,32 +25,41 @@ from src.resilience.circuit_breakers import MEDICAL_SERVICE_CB, USER_SERVICE_CB
 logger = logging.getLogger(__name__)
 
 
-def _publicar_lote() -> None:
+def _con_sesion(trabajo) -> None:
     db = SessionLocal()
     try:
-        event_publisher.publicar_pendientes(db)
+        trabajo(db)
     finally:
         db.close()
 
 
-async def _publicador_outbox() -> None:
-    """Publica los eventos pendientes cada OUTBOX_INTERVALO_S segundos (fuera del request)."""
+async def _repetir(nombre: str, trabajo, intervalo_s: float) -> None:
+    """Ejecuta trabajo(db) cada intervalo_s segundos, fuera de los requests."""
     while True:
         try:
-            await asyncio.to_thread(_publicar_lote)  # pika y SQLAlchemy son bloqueantes
+            await asyncio.to_thread(_con_sesion, trabajo)  # pika y SQLAlchemy son bloqueantes
         except Exception as exc:  # nunca detener el ciclo (p. ej. base caída un momento)
-            logger.warning("[Outbox] Ciclo de publicación falló: %s", exc)
-        await asyncio.sleep(settings.OUTBOX_INTERVALO_S)
+            logger.warning("[%s] Ciclo falló: %s", nombre, exc)
+        await asyncio.sleep(intervalo_s)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    tarea = asyncio.create_task(_publicador_outbox())
+    tareas = [
+        # Outbox → RabbitMQ
+        asyncio.create_task(_repetir("Outbox", event_publisher.publicar_pendientes,
+                                     settings.OUTBOX_INTERVALO_S)),
+        # Citas que entran en la ventana del recordatorio → evento cita.reminder
+        asyncio.create_task(_repetir("Recordatorios", recordatorios.registrar_recordatorios,
+                                     settings.RECORDATORIO_INTERVALO_S)),
+    ]
     yield
-    tarea.cancel()
-    with suppress(asyncio.CancelledError):
-        await tarea
+    for tarea in tareas:
+        tarea.cancel()
+    for tarea in tareas:
+        with suppress(asyncio.CancelledError):
+            await tarea
 
 
 app = FastAPI(

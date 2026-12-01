@@ -50,6 +50,10 @@ def cita_rescheduled(db: Session, cita: dict) -> EventoPendiente:
     return registrar(db, "cita.rescheduled", cita)
 
 
+def cita_reminder(db: Session, cita: dict) -> EventoPendiente:
+    return registrar(db, "cita.reminder", cita)
+
+
 # ── 2. Publicación (tarea en segundo plano) ───────────────────────────────────
 
 def _abrir_canal():

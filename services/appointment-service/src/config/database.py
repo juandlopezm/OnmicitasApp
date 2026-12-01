@@ -1,6 +1,6 @@
 import logging
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from src.config.settings import settings
 
@@ -19,9 +19,32 @@ def init_db():
     from src.models.cita import INDICES_UNICOS
     from src.models.evento_pendiente import EventoPendiente  # noqa: F401  (tabla outbox)
     Base.metadata.create_all(bind=engine)
+    agregar_columnas_nuevas(engine)
     # Unique indexes on existing DBs (create_all only adds indexes to new tables)
     for indice, consulta_duplicados in INDICES_UNICOS:
         crear_indice_unico_seguro(engine, indice, consulta_duplicados)
+
+
+# Columnas agregadas después de la primera versión: create_all no las crea en
+# tablas que ya existen. (tabla, columna, tipo SQL)
+COLUMNAS_NUEVAS = (
+    ("citas", "recordatorio_enviado_en", "TIMESTAMP"),
+)
+
+
+def agregar_columnas_nuevas(engine) -> list[str]:
+    """Adds the missing columns. Idempotent. Returns the columns added."""
+    inspector = inspect(engine)
+    # Postgres: IF NOT EXISTS evita el error si dos réplicas arrancan a la vez
+    si_no_existe = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+    agregadas = []
+    for tabla, columna, tipo in COLUMNAS_NUEVAS:
+        existentes = {c["name"] for c in inspector.get_columns(tabla)}
+        if columna not in existentes:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {tabla} ADD COLUMN {si_no_existe}{columna} {tipo}"))
+            agregadas.append(f"{tabla}.{columna}")
+    return agregadas
 
 
 def crear_indice_unico_seguro(engine, index, consulta_duplicados: str) -> bool:

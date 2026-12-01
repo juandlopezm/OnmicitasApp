@@ -50,7 +50,8 @@ def texto_notificacion(tipo: str, cita: dict) -> str:
         medico = cita.get("medico_nombre") or "su médico"
         sede = cita.get("sede_nombre")
         lugar = f" en {sede}" if sede else ""
-        return (f"Recordatorio: {paciente} tiene cita mañana, el {cuando}, con {medico}{lugar}. "
+        # Sin "mañana": si el servicio estuvo caído o la cita se reagendó, puede salir el mismo día
+        return (f"Recordatorio: {paciente} tiene cita el {cuando} con {medico}{lugar}. "
                 "Si no puede asistir, cancélela en OmniCitas para liberar el turno.")
     raise MensajeInvalido(f"Tipo de evento desconocido: {tipo!r}")
 

@@ -21,6 +21,9 @@ class Settings:
     RABBITMQ_URL: str = os.environ.get("RABBITMQ_URL", "")
     # Cada cuántos segundos se publican los eventos pendientes del outbox
     OUTBOX_INTERVALO_S: float = float(os.environ.get("OUTBOX_INTERVALO_S", "2"))
+    # Recordatorios: cuántas horas antes de la cita se avisa y cada cuánto se revisa
+    RECORDATORIO_HORAS_ANTES: float = float(os.environ.get("RECORDATORIO_HORAS_ANTES", "24"))
+    RECORDATORIO_INTERVALO_S: float = float(os.environ.get("RECORDATORIO_INTERVALO_S", "300"))
 
 
 settings = Settings()

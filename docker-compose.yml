@@ -245,6 +245,10 @@ services:
       MEDICAL_SERVICE_URL: http://medical-service:8004
       USER_SERVICE_URL: http://user-service:8002
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-omnicitas}:${RABBITMQ_PASSWORD}@rabbitmq-core:5672/
+      # Recordatorio de cita (evento cita.reminder): horas antes y cada cuántos segundos se revisa.
+      # Con varias réplicas cada cita se recuerda una sola vez (FOR UPDATE SKIP LOCKED).
+      RECORDATORIO_HORAS_ANTES: ${RECORDATORIO_HORAS_ANTES:-24}
+      RECORDATORIO_INTERVALO_S: ${RECORDATORIO_INTERVALO_S:-300}
     volumes:
       - ./services/appointment-service/keys:/app/keys:ro
     depends_on:

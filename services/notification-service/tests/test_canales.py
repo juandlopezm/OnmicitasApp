@@ -365,7 +365,7 @@ def test_tipo_desconocido_se_rechaza_sin_consultar_user_service(consumidor_webho
 
 def test_texto_del_recordatorio():
     assert texto_notificacion("cita.reminder", CITA) == (
-        "Recordatorio: Carlos Ruiz tiene cita mañana, el 10/03/2027 a las 08:00, con Ana Pérez "
+        "Recordatorio: Carlos Ruiz tiene cita el 10/03/2027 a las 08:00 con Ana Pérez "
         "en Sede Norte. Si no puede asistir, cancélela en OmniCitas para liberar el turno."
     )
 

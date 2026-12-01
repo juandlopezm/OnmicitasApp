@@ -244,6 +244,13 @@ Configuración declarativa en `kong/kong.yml` (DB-less mode).
 - `cita.created` — al agendar
 - `cita.cancelled` — al cancelar
 - `cita.rescheduled` — al reagendar
+- `cita.reminder` — recordatorio antes de la cita (ver abajo)
+
+**Recordatorios:** una tarea periódica (cada `RECORDATORIO_INTERVALO_S`, 300 s) busca las citas activas que empiezan dentro de las próximas `RECORDATORIO_HORAS_ANTES` (24 h, hora de Bogotá) y aún no tienen recordatorio. Para cada una registra `cita.reminder` en el outbox y la marca en `citas.recordatorio_enviado_en`, en la misma transacción.
+- Con varias réplicas, `FOR UPDATE SKIP LOCKED` garantiza un solo recordatorio por cita.
+- Una cita agendada con menos de 24 h (solo admin) se marca al crearla: la confirmación ya hace de aviso.
+- Al reagendar se borra la marca: llega el recordatorio de la nueva fecha.
+- Las citas canceladas, completadas o `no_asistio` no reciben recordatorio.
 
 Exchange: `omnicitas.events` (topic, durable). Conexión: `settings.RABBITMQ_URL`.
 Mensaje: `{"id": <message_id>, "tipo": <routing key>, "ocurrido_en": <iso>, "cita": {...}}`, persistente y con `mandatory`: si todavía no hay ninguna cola enlazada, el evento queda pendiente y se reintenta.
@@ -372,7 +379,7 @@ paciente_nombre, medico_nombre, especialidad_nombre, sede_nombre,   ← snapshot
 fecha, hora_inicio, hora_fin,
 estado (programada|confirmada|cancelada|completada|no_asistio|reagendada),
 canal (web|admin|whatsapp|app_movil|telefono),
-notas, creado_en
+notas, recordatorio_enviado_en (nullable), creado_en
 ```
 
 > El snapshot denormalizado (nombres guardados en la cita) garantiza que si un médico cambia de nombre o se elimina una sede, el historial de citas sigue siendo coherente.

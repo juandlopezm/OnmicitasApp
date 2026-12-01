@@ -108,6 +108,9 @@ class Cita(Base):
     estado = Column(String(20), nullable=False, default="pendiente")
     canal = Column(String(20), default="web")
     notas = Column(String(500))
+    # Cuándo se registró el evento cita.reminder (UTC). NULL = recordatorio pendiente.
+    # Se limpia al reagendar para avisar de la nueva fecha.
+    recordatorio_enviado_en = Column(DateTime, nullable=True)
     creado_en = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     actualizado_en = Column(
         DateTime,

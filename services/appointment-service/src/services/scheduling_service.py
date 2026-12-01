@@ -14,7 +14,7 @@ Only citas in an active state (ESTADOS_ACTIVOS) hold a horario; cancel and
 reschedule are rejected for any other state so a horario is never released twice.
 """
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -57,6 +57,21 @@ def ahora() -> datetime:
 
 def inicio_cita(fecha: date, hora_inicio: time) -> datetime:
     return datetime.combine(fecha, hora_inicio, tzinfo=ZONA_HORARIA)
+
+
+def ventana_recordatorio() -> timedelta:
+    """Con cuánta anticipación se envía el recordatorio (RECORDATORIO_HORAS_ANTES)."""
+    return timedelta(hours=settings.RECORDATORIO_HORAS_ANTES)
+
+
+def preparar_recordatorio(cita) -> None:
+    """
+    Al agendar o reagendar: si la cita ya está dentro de la ventana del
+    recordatorio, se da por avisada (la confirmación acaba de llegar y no tiene
+    sentido mandar las dos juntas); si no, queda pendiente para la tarea periódica.
+    """
+    inminente = inicio_cita(cita.fecha, cita.hora_inicio) - ahora() <= ventana_recordatorio()
+    cita.recordatorio_enviado_en = datetime.now(timezone.utc) if inminente else None
 
 
 _MSG_HORARIO_TOMADO = "El horario seleccionado ya está asignado a otra cita"
@@ -177,6 +192,7 @@ class SchedulingService:
                 canal=body.get("canal", "web"),
                 notas=body.get("notas"),
             )
+            preparar_recordatorio(cita)
             # Step 4b — Outbox: the cita.created event is committed WITH the cita
             self.db.add(cita)
             self.db.flush()  # assigns cita.id (and raises IntegrityError on a race)
@@ -249,6 +265,7 @@ class SchedulingService:
             sede = medical_client.get_sede(nuevo_horario["sede_id"])
             cita.sede_nombre = (sede or {}).get("nombre") or ""
         cita.sede_id = nuevo_horario["sede_id"]
+        preparar_recordatorio(cita)  # nueva fecha → nuevo recordatorio (si aún no es inminente)
         try:
             self.db.flush()  # applies the update (and onupdate timestamps) before the snapshot
             # Outbox: the cita.rescheduled event is committed WITH the change
