@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Select, SelectItem } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { crearAfiliado, getAfiliados } from './services/afiliadosService'
-import { validarCampoRequerido, validarEmail } from '../../utils/validators'
+import { validarCampoRequerido, validarEmail, validarFechaNacimiento } from '../../utils/validators'
+import { fechaEnColombia } from '../../utils/dateUtils'
 import type { TipoDocumento, GeneroAfiliado, EstadoAfiliado, TipoAfiliado, Afiliado } from '../../types'
 import { useEffect } from 'react'
 
@@ -85,7 +86,7 @@ export function CrearAfiliadoPage() {
     } else if (campos.correo && !validarEmail(campos.correo)) {
       e.correo = 'Ingresa un correo válido'
     }
-    const errFecha = validarCampoRequerido(campos.fechaNacimiento)
+    const errFecha = validarCampoRequerido(campos.fechaNacimiento) ?? validarFechaNacimiento(campos.fechaNacimiento)
     if (errFecha) e.fechaNacimiento = errFecha
     const errDep = validarCampoRequerido(campos.departamento)
     if (errDep) e.departamento = errDep
@@ -181,7 +182,7 @@ export function CrearAfiliadoPage() {
 
               {/* Fecha de nacimiento y Teléfono */}
               <div className="grid grid-cols-2 gap-3">
-                <FormInput label="Fecha de nacimiento *" name="fechaNacimiento" type="date" value={campos.fechaNacimiento} onChange={handleChange} error={errores.fechaNacimiento} required />
+                <FormInput label="Fecha de nacimiento *" name="fechaNacimiento" type="date" max={fechaEnColombia(new Date())} value={campos.fechaNacimiento} onChange={handleChange} error={errores.fechaNacimiento} required />
                 <FormInput label="Teléfono *" name="telefono" type="tel" value={campos.telefono} onChange={handleChange} error={errores.telefono} placeholder="Ej: 3001234567" required />
               </div>
 

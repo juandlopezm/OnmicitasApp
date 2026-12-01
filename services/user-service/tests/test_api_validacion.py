@@ -1,8 +1,11 @@
 """HTTP-level validation of user-service: Pydantic bodies + Spanish string 'detail'."""
 
+from datetime import timedelta
+
 import pytest
 
 from src.models.afiliado import Afiliado
+from src.services.estadisticas_service import hoy_local
 from tests.conftest import COTIZANTE_ID
 
 
@@ -53,6 +56,33 @@ def test_crear_afiliado_invalido(client, cambios, esperado):
     r = client.post("/api/admin/afiliados", json={**NUEVO, **cambios})
     assert r.status_code == 422
     assert _detail(r).startswith(esperado), _detail(r)
+
+
+# ── Fecha de nacimiento ───────────────────────────────────────────────────────
+
+FECHA_FUTURA = "El campo 'fecha_nacimiento': no puede ser una fecha futura"
+
+
+def _manana() -> str:
+    return str(hoy_local() + timedelta(days=1))
+
+
+def test_crear_con_fecha_nacimiento_futura(client):
+    r = client.post("/api/admin/afiliados", json={**NUEVO, "fecha_nacimiento": _manana()})
+    assert r.status_code == 422
+    assert _detail(r) == FECHA_FUTURA
+
+
+def test_crear_con_fecha_nacimiento_hoy(client):
+    r = client.post("/api/admin/afiliados", json={**NUEVO, "fecha_nacimiento": str(hoy_local())})
+    assert r.status_code == 201, r.text
+
+
+@pytest.mark.parametrize("url", [f"/api/admin/afiliados/{COTIZANTE_ID}", "/api/users/me"])
+def test_actualizar_con_fecha_nacimiento_futura(client, url):
+    r = client.put(url, json={"fecha_nacimiento": _manana()})
+    assert r.status_code == 422
+    assert _detail(r) == FECHA_FUTURA
 
 
 def test_mismo_numero_con_otro_tipo_da_409_no_500(client):
